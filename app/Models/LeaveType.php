@@ -22,6 +22,11 @@ class LeaveType extends Model
     }
 
     // Backward-compatibility alias
+    public function getNamaAttribute()
+    {
+        return $this->attributes['name'] ?? null;
+    }
+
     public function absensis(): HasMany
     {
         return $this->attendances();
