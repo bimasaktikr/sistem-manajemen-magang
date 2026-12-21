@@ -1780,33 +1780,33 @@
 
     <!-- ================= MODAL: KONFIRMASI APPROVAL DENGAN CEK KUOTA & OVER-QUOTA ================= -->
     <div id="confirmApproveModal" class="modal hidden fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-        <div class="modal-content-box card p-6 shadow-xl w-full max-w-md bg-white">
-            <div class="flex items-center justify-between pb-3.5 mb-3.5 border-b border-gray-100">
-                <div class="flex items-center gap-2.5">
-                    <div id="approveModalIcon" class="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+        <div class="modal-content-box card p-7 shadow-xl w-full max-w-xl bg-white">
+            <div class="flex items-center justify-between pb-4 mb-5 border-b border-gray-100">
+                <div class="flex items-center gap-3.5">
+                    <div id="approveModalIcon" class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-lg shrink-0">
                         <i class="fa-solid fa-user-check"></i>
                     </div>
                     <div>
-                        <h3 id="approveModalTitle" class="text-sm font-bold text-gray-900">Konfirmasi Persetujuan</h3>
-                        <p id="approveModalSub" class="text-xs text-gray-400">Pendaftaran Magang</p>
+                        <h3 id="approveModalTitle" class="text-lg font-bold text-gray-900">Konfirmasi Persetujuan</h3>
+                        <p id="approveModalSub" class="text-sm text-gray-500">Pendaftaran Magang</p>
                     </div>
                 </div>
-                <button type="button" onclick="closeModal('confirmApproveModal')" class="w-7 h-7 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-black flex items-center justify-center">
-                    <i class="fa-solid fa-xmark text-sm"></i>
+                <button type="button" onclick="closeModal('confirmApproveModal')" class="w-9 h-9 rounded-xl hover:bg-gray-100 text-gray-400 hover:text-black flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark text-base"></i>
                 </button>
             </div>
 
-            <form id="formConfirmApprove" method="POST" class="space-y-3.5">
+            <form id="formConfirmApprove" method="POST" class="space-y-4">
                 @csrf
-                <div class="modal-error-box {{ (isset($activePegawaiModal) && $activePegawaiModal === 'confirmApproveModal' && ($errors->any() || session('error'))) ? '' : 'hidden' }} p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-medium flex items-start gap-2.5">
-                    <i class="fa-solid fa-circle-exclamation text-rose-600 mt-0.5 shrink-0 text-sm"></i>
+                <div class="modal-error-box {{ (isset($activePegawaiModal) && $activePegawaiModal === 'confirmApproveModal' && ($errors->any() || session('error'))) ? '' : 'hidden' }} p-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-sm font-medium flex items-start gap-3">
+                    <i class="fa-solid fa-circle-exclamation text-rose-600 mt-0.5 shrink-0 text-base"></i>
                     <div class="space-y-1">
                         <div class="font-bold">Harap perbaiki kesalahan berikut:</div>
                         @if(isset($activePegawaiModal) && $activePegawaiModal === 'confirmApproveModal' && session('error'))
-                            <p class="text-[11px] text-rose-700">{{ session('error') }}</p>
+                            <p class="text-sm text-rose-700">{{ session('error') }}</p>
                         @endif
                         @if(isset($activePegawaiModal) && $activePegawaiModal === 'confirmApproveModal' && $errors->any())
-                            <ul class="list-disc list-inside space-y-0.5 text-[11px] text-rose-700">
+                            <ul class="list-disc list-inside space-y-1 text-sm text-rose-700">
                                 @foreach($errors->all() as $err)
                                     <li>{{ $err }}</li>
                                 @endforeach
@@ -1816,38 +1816,38 @@
                 </div>
                 <input type="hidden" name="force_over_quota" id="approveInputForceOverQuota" value="0">
 
-                <div class="p-3 bg-gray-50 border border-gray-200 rounded-xl space-y-1.5 text-xs">
-                    <div class="flex justify-between">
-                        <span class="text-gray-500">Pemohon / Kelompok:</span>
-                        <strong id="approveInfoNama" class="text-gray-900">-</strong>
+                <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl space-y-2.5 text-sm">
+                    <div class="flex justify-between gap-4">
+                        <span class="text-gray-500 shrink-0">Pemohon / Kelompok:</span>
+                        <strong id="approveInfoNama" class="text-gray-900 text-right">-</strong>
                     </div>
-                    <div class="flex justify-between">
-                        <span class="text-gray-500">Divisi Penempatan:</span>
-                        <strong id="approveInfoDivisi" class="text-gray-900">-</strong>
+                    <div class="flex justify-between gap-4">
+                        <span class="text-gray-500 shrink-0">Divisi Penempatan:</span>
+                        <strong id="approveInfoDivisi" class="text-gray-900 text-right">-</strong>
                     </div>
-                    <div class="flex justify-between">
-                        <span class="text-gray-500">Jumlah Anggota:</span>
-                        <strong id="approveInfoAnggota" class="text-gray-900">-</strong>
+                    <div class="flex justify-between gap-4">
+                        <span class="text-gray-500 shrink-0">Jumlah Anggota:</span>
+                        <strong id="approveInfoAnggota" class="text-gray-900 text-right">-</strong>
                     </div>
-                    <div class="flex justify-between">
-                        <span class="text-gray-500">Periode Magang:</span>
-                        <strong id="approveInfoPeriode" class="text-gray-900">-</strong>
+                    <div class="flex justify-between gap-4">
+                        <span class="text-gray-500 shrink-0">Periode Magang:</span>
+                        <strong id="approveInfoPeriode" class="text-gray-900 text-right">-</strong>
                     </div>
                 </div>
 
                 <!-- Status Ketersediaan Kuota Box (Dinamis via JS) -->
-                <div id="approveQuotaStatusBox" class="p-3 rounded-xl text-xs space-y-1.5">
+                <div id="approveQuotaStatusBox" class="p-4 rounded-xl text-sm space-y-2">
                     <!-- Loading / Hasil Cek Kuota -->
                 </div>
 
-                <div class="flex justify-end gap-2 pt-3 border-t border-gray-100">
+                <div class="flex justify-end gap-2.5 pt-4 border-t border-gray-100">
                     <button type="button" onclick="closeModal('confirmApproveModal')"
-                        class="px-3.5 py-2 rounded-lg border border-gray-200 text-gray-600 text-xs font-medium hover:bg-gray-50 transition">
+                        class="px-5 py-2.5 rounded-xl border border-gray-200 text-gray-700 text-sm font-semibold hover:bg-gray-50 transition">
                         Batal
                     </button>
                     <button type="submit" id="btnApproveSubmit"
-                        class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-xs transition flex items-center gap-1.5">
-                        <i class="fa-solid fa-check text-xs"></i>
+                        class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-xs transition flex items-center gap-2">
+                        <i class="fa-solid fa-check text-sm"></i>
                         <span id="btnApproveSubmitText">Setujui Pendaftaran</span>
                     </button>
                 </div>
@@ -3213,8 +3213,8 @@
             const submitBtnText = document.getElementById('btnApproveSubmitText');
             const modalIcon = document.getElementById('approveModalIcon');
 
-            statusBox.className = 'p-3 rounded-xl text-xs space-y-1 bg-gray-50 border border-gray-200 text-gray-600';
-            statusBox.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin text-teal-600 mr-1.5"></i> Memeriksa ketersediaan kuota divisi...';
+            statusBox.className = 'p-4 rounded-xl text-sm space-y-1.5 bg-gray-50 border border-gray-200 text-gray-600';
+            statusBox.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin text-teal-600 mr-2"></i> Memeriksa ketersediaan kuota divisi...';
             inputForce.value = '0';
 
             showModal('confirmApproveModal');
@@ -3250,40 +3250,40 @@
                 const sisaKuota = (typeof raw.sisa_kuota_minimal !== 'undefined') ? raw.sisa_kuota_minimal : (ketersediaan.sisa_kuota_minimal ?? 0);
 
                 if (isTersedia) {
-                    statusBox.className = 'p-3 rounded-xl text-xs bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-1';
+                    statusBox.className = 'p-4 rounded-xl text-sm bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-2';
                     statusBox.innerHTML = `
-                        <div class="flex items-center gap-1.5 font-bold text-emerald-800">
-                            <i class="fa-solid fa-circle-check text-emerald-600 text-sm"></i>
+                        <div class="flex items-center gap-2 font-bold text-emerald-800 text-base">
+                            <i class="fa-solid fa-circle-check text-emerald-600 text-base"></i>
                             <span>Kuota Divisi Tersedia (Memenuhi Kapasitas)</span>
                         </div>
-                        <p class="text-[11px] text-emerald-700">Kapasitas resmi Divisi ${divisiNama} mencukupi untuk menerima ${totalAnggota} orang pada periode ini (Sisa minimal: ${sisaKuota} kursi).</p>
+                        <p class="text-sm text-emerald-700 leading-relaxed">Kapasitas resmi Divisi ${divisiNama} mencukupi untuk menerima ${totalAnggota} orang pada periode ini (Sisa minimal: ${sisaKuota} kursi).</p>
                     `;
                     inputForce.value = '0';
-                    modalIcon.className = 'w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold';
-                    submitBtn.className = 'px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-xs transition flex items-center gap-1.5';
+                    modalIcon.className = 'w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-lg shrink-0';
+                    submitBtn.className = 'px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-xs transition flex items-center gap-2';
                     submitBtnText.textContent = 'Setujui Pendaftaran';
                 } else {
-                    statusBox.className = 'p-3 rounded-xl text-xs bg-amber-50 border border-amber-300 text-amber-900 space-y-1.5';
+                    statusBox.className = 'p-4 rounded-xl text-sm bg-amber-50 border border-amber-300 text-amber-900 space-y-2';
                     statusBox.innerHTML = `
-                        <div class="flex items-center gap-1.5 font-bold text-amber-800">
-                            <i class="fa-solid fa-triangle-exclamation text-amber-600 text-sm"></i>
+                        <div class="flex items-center gap-2 font-bold text-amber-800 text-base">
+                            <i class="fa-solid fa-triangle-exclamation text-amber-600 text-base"></i>
                             <span>PERINGATAN: Kuota Divisi Melebihi Kapasitas!</span>
                         </div>
-                        <p class="text-[11px] text-amber-800 leading-relaxed">
+                        <p class="text-sm text-amber-800 leading-relaxed">
                             Kapasitas resmi Divisi <strong>${divisiNama}</strong> adalah <strong>${kuotaDivisi} orang</strong>, dan pada periode ini sisa kuota hanya <strong>${sisaKuota} orang</strong> (pendaftaran ini butuh <strong>${totalAnggota} orang</strong>).
                         </p>
-                        <div class="p-2 bg-amber-100/70 border border-amber-300/70 rounded-lg text-[11px] text-amber-900 font-semibold flex items-center gap-1.5">
-                            <i class="fa-solid fa-circle-info text-amber-700"></i>
+                        <div class="p-3 bg-amber-100/70 border border-amber-300/70 rounded-xl text-sm text-amber-900 font-semibold flex items-start gap-2">
+                            <i class="fa-solid fa-circle-info text-amber-700 mt-0.5 shrink-0"></i>
                             <span>Pendaftaran ini akan disetujui dengan status bertanda <u>Melebihi Kuota</u>. Kapasitas kuota divisi resmi tidak akan berubah.</span>
                         </div>
                     `;
                     inputForce.value = '1';
-                    modalIcon.className = 'w-9 h-9 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center font-bold';
-                    submitBtn.className = 'px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs shadow-xs transition flex items-center gap-1.5';
+                    modalIcon.className = 'w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold text-lg shrink-0';
+                    submitBtn.className = 'px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-sm shadow-xs transition flex items-center gap-2';
                     submitBtnText.textContent = 'Ya, Terima Melebihi Kuota';
                 }
             } catch (err) {
-                statusBox.className = 'p-3 rounded-xl text-xs bg-gray-50 border border-gray-200 text-gray-700';
+                statusBox.className = 'p-4 rounded-xl text-sm bg-gray-50 border border-gray-200 text-gray-700';
                 statusBox.innerHTML = `<span>Lanjutkan persetujuan pendaftaran ini.</span>`;
             }
         }
