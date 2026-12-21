@@ -18,10 +18,36 @@ class LogbookFactory extends Factory
         return [
             'student_id' => StudentProfile::factory(),
             'date' => now()->toDateString(),
-            'activity' => fake()->sentence(6),
-            'result' => fake()->sentence(4),
             'status' => Logbook::STATUS_PENDING,
         ];
+    }
+
+    public function configure(): static
+    {
+        return $this->afterCreating(function (Logbook $logbook) {
+            if ($logbook->activities()->doesntExist()) {
+                $logbook->activities()->create([
+                    'activity' => fake()->sentence(6),
+                    'result' => fake()->sentence(4),
+                    'sort_order' => 1,
+                ]);
+            }
+        });
+    }
+
+    public function withActivities(array $activities): static
+    {
+        return $this->afterCreating(function (Logbook $logbook) use ($activities) {
+            $logbook->activities()->delete();
+
+            foreach (array_values($activities) as $index => $item) {
+                $logbook->activities()->create([
+                    'activity' => is_array($item) ? $item['activity'] : $item,
+                    'result' => is_array($item) ? ($item['result'] ?? null) : null,
+                    'sort_order' => $index + 1,
+                ]);
+            }
+        });
     }
 
     public function onDate(string $date): static

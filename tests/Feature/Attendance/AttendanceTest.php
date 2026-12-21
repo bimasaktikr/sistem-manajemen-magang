@@ -4,6 +4,7 @@ namespace Tests\Feature\Attendance;
 
 use App\Models\Attendance;
 use App\Models\LeaveType;
+use App\Models\Logbook;
 use App\Models\Setting;
 use App\Models\StudentProfile;
 use Carbon\Carbon;
@@ -244,6 +245,7 @@ class AttendanceTest extends TestCase
             'check_in_time' => '08:00:00',
             'check_out_time' => null,
         ]);
+        Logbook::factory()->for($student, 'student')->onDate('2026-06-15')->create();
 
         $this->travelTo(Carbon::create(2026, 6, 15, 16, 5, 0, 'Asia/Jakarta'));
 
@@ -256,6 +258,118 @@ class AttendanceTest extends TestCase
         $this->assertSame('16:05:00', $attendance->check_out_time);
         $this->assertNotNull($attendance->check_out_photo);
         Storage::disk('public')->assertExists('absen/'.$attendance->check_out_photo);
+    }
+
+    public function test_check_out_is_rejected_without_a_logbook_for_today(): void
+    {
+        $student = StudentProfile::factory()->active()->create();
+        Attendance::factory()->for($student, 'student')->create([
+            'date' => '2026-06-15',
+            'check_in_time' => '08:00:00',
+            'check_out_time' => null,
+        ]);
+
+        $this->travelTo(Carbon::create(2026, 6, 15, 16, 5, 0, 'Asia/Jakarta'));
+
+        $this->actingAs($student->user)
+            ->post('/siswa/absen-keluar', $this->checkInPayload())
+            ->assertRedirect(route('siswa.absen.form', ['tab' => 'logbook', 'date' => '2026-06-15']))
+            ->assertSessionHas('error');
+
+        $attendance = Attendance::firstOrFail();
+        $this->assertNull($attendance->check_out_time);
+        $this->assertNull($attendance->check_out_photo);
+        $this->assertDatabaseHas('log_activities', [
+            'action' => 'Absen Keluar Gagal (Logbook Belum Diisi)',
+            'status' => 'gagal',
+        ]);
+    }
+
+    public function test_check_out_is_rejected_when_todays_logbook_has_no_activities(): void
+    {
+        $student = StudentProfile::factory()->active()->create();
+        Attendance::factory()->for($student, 'student')->create([
+            'date' => '2026-06-15',
+            'check_in_time' => '08:00:00',
+            'check_out_time' => null,
+        ]);
+        $logbook = Logbook::factory()->for($student, 'student')->onDate('2026-06-15')->create();
+        $logbook->activities()->delete();
+
+        $this->travelTo(Carbon::create(2026, 6, 15, 16, 5, 0, 'Asia/Jakarta'));
+
+        $this->actingAs($student->user)
+            ->post('/siswa/absen-keluar', $this->checkInPayload())
+            ->assertRedirect(route('siswa.absen.form', ['tab' => 'logbook', 'date' => '2026-06-15']))
+            ->assertSessionHas('error');
+
+        $this->assertNull(Attendance::firstOrFail()->check_out_time);
+    }
+
+    public function test_check_out_is_rejected_when_only_yesterdays_logbook_exists(): void
+    {
+        $student = StudentProfile::factory()->active()->create();
+        Attendance::factory()->for($student, 'student')->create([
+            'date' => '2026-06-15',
+            'check_in_time' => '08:00:00',
+            'check_out_time' => null,
+        ]);
+        Logbook::factory()->for($student, 'student')->onDate('2026-06-14')->create();
+
+        $this->travelTo(Carbon::create(2026, 6, 15, 16, 5, 0, 'Asia/Jakarta'));
+
+        $this->actingAs($student->user)
+            ->post('/siswa/absen-keluar', $this->checkInPayload())
+            ->assertRedirect(route('siswa.absen.form', ['tab' => 'logbook', 'date' => '2026-06-15']))
+            ->assertSessionHas('error');
+
+        $this->assertNull(Attendance::firstOrFail()->check_out_time);
+    }
+
+    public function test_check_out_is_allowed_with_a_rejected_logbook_that_has_activities(): void
+    {
+        $student = StudentProfile::factory()->active()->create();
+        Attendance::factory()->for($student, 'student')->create([
+            'date' => '2026-06-15',
+            'check_in_time' => '08:00:00',
+            'check_out_time' => null,
+        ]);
+        Logbook::factory()->for($student, 'student')->onDate('2026-06-15')->rejected()->create();
+
+        $this->travelTo(Carbon::create(2026, 6, 15, 16, 5, 0, 'Asia/Jakarta'));
+
+        $this->actingAs($student->user)
+            ->post('/siswa/absen-keluar', $this->checkInPayload())
+            ->assertRedirect(route('siswa.absen.form'))
+            ->assertSessionHas('success');
+
+        $this->assertSame('16:05:00', Attendance::firstOrFail()->check_out_time);
+    }
+
+    public function test_attendance_page_locks_checkout_when_today_logbook_is_missing(): void
+    {
+        $student = StudentProfile::factory()->active()->create();
+        Attendance::factory()->for($student, 'student')->create([
+            'date' => '2026-06-15',
+            'check_in_time' => '08:00:00',
+            'check_out_time' => null,
+        ]);
+
+        $this->travelTo(Carbon::create(2026, 6, 15, 12, 0, 0, 'Asia/Jakarta'));
+
+        $this->actingAs($student->user)
+            ->get('/siswa/absen')
+            ->assertOk()
+            ->assertSee('ABSEN PULANG TERKUNCI')
+            ->assertSee('Isi logbook hari ini minimal 1 kegiatan untuk dapat absen pulang.');
+
+        Logbook::factory()->for($student, 'student')->onDate('2026-06-15')->create();
+
+        $this->actingAs($student->user)
+            ->get('/siswa/absen')
+            ->assertOk()
+            ->assertDontSee('ABSEN PULANG TERKUNCI')
+            ->assertSee('ABSEN PULANG');
     }
 
     public function test_check_out_without_a_check_in_is_rejected(): void

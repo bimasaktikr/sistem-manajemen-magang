@@ -249,6 +249,25 @@
             word-break: break-word;
         }
 
+        td.activity .activity-item,
+        td.result .result-item {
+            display: flex;
+            gap: 4px;
+            align-items: flex-start;
+        }
+
+        td.activity .activity-item + .activity-item,
+        td.result .result-item + .result-item {
+            margin-top: 4px;
+        }
+
+        td.activity .item-number,
+        td.result .item-number {
+            flex-shrink: 0;
+            font-weight: 600;
+            color: #475569;
+        }
+
         .empty-row {
             text-align: center;
             padding: 30px 15px;
@@ -423,8 +442,30 @@
                                 {{ \Carbon\Carbon::parse($log->date)->locale('id')->isoFormat('D MMMM Y') }}
                             </span>
                         </td>
-                        <td class="activity">{{ !empty($log->is_empty) ? '' : trim($log->activity) }}</td>
-                        <td class="result">{{ !empty($log->is_empty) ? '' : (trim($log->result) ?: '-') }}</td>
+                        <td class="activity">
+                            @if(empty($log->is_empty))
+                                @forelse($log->activities as $item)
+                                    <div class="activity-item">
+                                        <span class="item-number">{{ $loop->iteration }}.</span>
+                                        <span>{{ trim((string) $item->activity) }}</span>
+                                    </div>
+                                @empty
+                                    -
+                                @endforelse
+                            @endif
+                        </td>
+                        <td class="result">
+                            @if(empty($log->is_empty))
+                                @forelse($log->activities as $item)
+                                    <div class="result-item">
+                                        <span class="item-number">{{ $loop->iteration }}.</span>
+                                        <span>{{ trim((string) ($item->result ?? '')) ?: '-' }}</span>
+                                    </div>
+                                @empty
+                                    -
+                                @endforelse
+                            @endif
+                        </td>
                     </tr>
                 @empty
                     <tr>

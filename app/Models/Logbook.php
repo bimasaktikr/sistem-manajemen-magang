@@ -2,17 +2,20 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Logbook extends Model
 {
-
     use HasFactory;
+
     public const STATUS_PENDING = 'pending';
+
     public const STATUS_APPROVED = 'approved';
+
     public const STATUS_REJECTED = 'rejected';
 
     /**
@@ -26,8 +29,6 @@ class Logbook extends Model
     protected $fillable = [
         'student_id',
         'date',
-        'activity',
-        'result',
         'status',
         'review_note',
         'reviewed_by',
@@ -47,6 +48,11 @@ class Logbook extends Model
     public function reviewer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    public function activities(): HasMany
+    {
+        return $this->hasMany(LogbookActivity::class)->orderBy('sort_order')->orderBy('id');
     }
 
     /**

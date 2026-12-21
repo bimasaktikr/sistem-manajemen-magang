@@ -228,6 +228,23 @@
                                 Pastikan Anda berada di area kantor dan mengaktifkan GPS
                             </p>
 
+                        @elseif($sudahMasuk && !$sudahPulang && !$hasLogbookToday)
+                            <!-- Tombol Absen Pulang Terkunci -->
+                            <div id="clockOutLogbookLocked"
+                                class="w-44 h-44 rounded-full bg-gradient-to-tr from-gray-200 to-gray-300 shadow-xl text-gray-600 flex flex-col items-center justify-center border-4 border-white p-4">
+                                <i class="fa-solid fa-lock text-3xl mb-1.5"></i>
+                                <span class="text-sm font-black tracking-wider text-center">ABSEN PULANG TERKUNCI</span>
+                                <span class="text-[10px] text-gray-500 mt-1 text-center font-medium">Isi logbook dulu</span>
+                            </div>
+                            <p class="text-xs text-amber-700 font-medium max-w-xs">
+                                Isi logbook hari ini minimal 1 kegiatan untuk dapat absen pulang.
+                            </p>
+                            <button type="button" onclick="openLogbookTabForToday()"
+                                class="px-4 py-2.5 rounded-xl bg-gray-900 hover:bg-black text-white text-xs font-bold transition flex items-center gap-2 shadow-md active:scale-95">
+                                <i class="fa-solid fa-book-open text-[11px]"></i>
+                                <span>Isi Logbook Sekarang</span>
+                            </button>
+
                         @elseif($sudahMasuk && !$sudahPulang)
                             <!-- Tombol Absen Pulang -->
                             <button type="button" id="btnClockOutAction"
@@ -830,6 +847,7 @@
         const gedLong = parseFloat("{{ $gedung->longitude ?? 0 }}");
         const gedRadius = parseFloat("{{ $gedung->radius_meter ?? 10 }}");
         const isWfhToday = {{ $isWfhToday ? 'true' : 'false' }};
+        const hasLogbookToday = {{ $hasLogbookToday ? 'true' : 'false' }};
 
         // Riwayat State
         let currentRiwayatDate = new Date();
@@ -971,9 +989,21 @@
             window.open(url, '_blank');
         }
 
+        function openLogbookTabForToday() {
+            const todayDate = @json($today->toDateString());
+
+            if (!logbookCalendarInitialized) {
+                initLogbookTab(todayDate);
+            } else {
+                fetchLogbookDetail(todayDate);
+            }
+
+            switchAbsenTab('logbook');
+        }
+
         function initLogbookTab(targetDate = null) {
             logbookCalendarInitialized = true;
-            bindLogbookTextareaCounters();
+            bindLogbookActivityControls();
             bindLogbookFormSubmit();
 
             let dateToSelect = targetDate;
@@ -1180,6 +1210,160 @@
             }
         }
 
+        function updateLogbookRowCounters(row) {
+            if (!row) return;
+            row.querySelectorAll('[data-field]').forEach(input => {
+                const counter = row.querySelector(`[data-counter="${input.dataset.field}"]`);
+                if (counter) counter.textContent = `${input.value.length}/2000`;
+            });
+        }
+
+        function createLogbookActivityRow(activity = '', result = '') {
+            const template = document.getElementById('logbookActivityRowTemplate');
+            const container = document.getElementById('logbookActivitiesContainer');
+            if (!template || !container) return null;
+
+            const fragment = template.content.cloneNode(true);
+            const row = fragment.querySelector('.logbook-activity-row');
+            if (!row) return null;
+
+            const activityInput = row.querySelector('[data-field="activity"]');
+            const resultInput = row.querySelector('[data-field="result"]');
+            if (activityInput) activityInput.value = activity || '';
+            if (resultInput) resultInput.value = result || '';
+
+            container.appendChild(fragment);
+            updateLogbookRowCounters(row);
+            return row;
+        }
+
+        function reindexLogbookActivityRows() {
+            const container = document.getElementById('logbookActivitiesContainer');
+            if (!container) return;
+
+            const rows = Array.from(container.querySelectorAll('.logbook-activity-row'));
+            const onlyOne = rows.length <= 1;
+
+            rows.forEach((row, index) => {
+                const numberEl = row.querySelector('.logbook-activity-number');
+                if (numberEl) numberEl.textContent = `Kegiatan ${index + 1}`;
+
+                const activityInput = row.querySelector('[data-field="activity"]');
+                const resultInput = row.querySelector('[data-field="result"]');
+                if (activityInput) activityInput.name = `activities[${index}][activity]`;
+                if (resultInput) resultInput.name = `activities[${index}][result]`;
+
+                const removeBtn = row.querySelector('.logbook-activity-remove');
+                if (removeBtn) {
+                    removeBtn.classList.toggle('hidden', onlyOne);
+                    removeBtn.disabled = onlyOne;
+                }
+
+                updateLogbookRowCounters(row);
+            });
+        }
+
+        function setLogbookActivityRows(activities) {
+            const container = document.getElementById('logbookActivitiesContainer');
+            if (!container) return;
+
+            container.innerHTML = '';
+            const items = Array.isArray(activities) && activities.length > 0
+                ? activities
+                : [{ activity: '', result: '' }];
+
+            items.forEach(item => {
+                createLogbookActivityRow(item.activity || '', item.result || '');
+            });
+
+            reindexLogbookActivityRows();
+        }
+
+        function addLogbookActivityRow() {
+            const container = document.getElementById('logbookActivitiesContainer');
+            if (!container) return;
+
+            const row = createLogbookActivityRow('', '');
+            reindexLogbookActivityRows();
+            row?.querySelector('[data-field="activity"]')?.focus();
+        }
+
+        function removeLogbookActivityRow(button) {
+            const container = document.getElementById('logbookActivitiesContainer');
+            if (!container) return;
+
+            const rows = container.querySelectorAll('.logbook-activity-row');
+            if (rows.length <= 1) {
+                alert('Minimal satu kegiatan logbook wajib diisi.');
+                return;
+            }
+
+            button.closest('.logbook-activity-row')?.remove();
+            reindexLogbookActivityRows();
+        }
+
+        function renderLogbookReadonlyActivities(activities) {
+            const container = document.getElementById('logbookReadonlyActivities');
+            if (!container) return;
+            container.innerHTML = '';
+
+            const items = Array.isArray(activities) ? activities : [];
+            if (items.length === 0) {
+                const empty = document.createElement('div');
+                empty.className = 'p-3.5 bg-gray-50 rounded-xl border border-gray-100 text-xs text-gray-400 italic';
+                empty.textContent = '-';
+                container.appendChild(empty);
+                return;
+            }
+
+            items.forEach((item, index) => {
+                const card = document.createElement('div');
+                card.className = 'p-3.5 bg-gray-50 rounded-xl border border-gray-100 space-y-3';
+
+                const header = document.createElement('div');
+                header.className = 'flex items-center gap-2';
+
+                const number = document.createElement('span');
+                number.className = 'w-5 h-5 rounded-full bg-gray-900 text-white text-[10px] font-bold flex items-center justify-center shrink-0';
+                number.textContent = String(index + 1);
+
+                const title = document.createElement('span');
+                title.className = 'text-[10px] uppercase font-semibold text-gray-400 tracking-wider';
+                title.textContent = 'Kegiatan';
+
+                header.appendChild(number);
+                header.appendChild(title);
+                card.appendChild(header);
+
+                const activityBlock = document.createElement('div');
+                const activityLabel = document.createElement('span');
+                activityLabel.className = 'text-[10px] uppercase font-semibold text-gray-400 block tracking-wider';
+                activityLabel.textContent = 'Uraian Kegiatan';
+                const activityText = document.createElement('p');
+                activityText.className = 'text-xs text-gray-900 whitespace-pre-line mt-1 leading-relaxed font-medium';
+                activityText.textContent = item.activity || '-';
+                activityBlock.appendChild(activityLabel);
+                activityBlock.appendChild(activityText);
+                card.appendChild(activityBlock);
+
+                if (item.result) {
+                    const resultBlock = document.createElement('div');
+                    resultBlock.className = 'pt-2 border-t border-gray-200/70';
+                    const resultLabel = document.createElement('span');
+                    resultLabel.className = 'text-[10px] uppercase font-semibold text-gray-400 block tracking-wider';
+                    resultLabel.textContent = 'Hasil / Output';
+                    const resultText = document.createElement('p');
+                    resultText.className = 'text-xs text-gray-700 whitespace-pre-line mt-1 leading-relaxed';
+                    resultText.textContent = item.result;
+                    resultBlock.appendChild(resultLabel);
+                    resultBlock.appendChild(resultText);
+                    card.appendChild(resultBlock);
+                }
+
+                container.appendChild(card);
+            });
+        }
+
         function renderLogbookDetail(data) {
             const dateFormattedEl = document.getElementById('logbookDetailDateFormatted');
             const statusBadgeEl = document.getElementById('logbookDetailStatusBadge');
@@ -1191,15 +1375,10 @@
             const lockReasonText = document.getElementById('logbookLockedReason');
 
             const readonlySection = document.getElementById('logbookReadonlySection');
-            const readonlyActivity = document.getElementById('logbookReadonlyActivity');
-            const readonlyResult = document.getElementById('logbookReadonlyResult');
-            const readonlyResultWrapper = document.getElementById('logbookReadonlyResultWrapper');
             const editActionWrapper = document.getElementById('logbookEditActionWrapper');
 
             const formSection = document.getElementById('logbookFormSection');
             const formDateInput = document.getElementById('logbookFormDateInput');
-            const inputActivity = document.getElementById('logbookInputActivity');
-            const inputResult = document.getElementById('logbookInputResult');
             const btnCancelEdit = document.getElementById('btnCancelLogbookEdit');
             const btnSubmitLabel = document.getElementById('btnSubmitLogbookLabel');
 
@@ -1217,6 +1396,9 @@
             emptyLockedSection?.classList.add('hidden');
 
             const hasLogbook = data.exists && data.logbook;
+            const activities = hasLogbook && Array.isArray(data.logbook.activities)
+                ? data.logbook.activities
+                : [];
 
             // Status Badge
             if (hasLogbook) {
@@ -1239,10 +1421,7 @@
 
             // Set Form Data
             if (formDateInput) formDateInput.value = data.date;
-            if (inputActivity) inputActivity.value = hasLogbook ? (data.logbook.activity || '') : '';
-            if (inputResult) inputResult.value = hasLogbook ? (data.logbook.result || '') : '';
-            updateLogbookCounter('logbookInputActivity', 'logbookActivityCounter', 2000);
-            updateLogbookCounter('logbookInputResult', 'logbookResultCounter', 2000);
+            setLogbookActivityRows(activities);
 
             // Lock notification
             if (data.lock_reason && (!hasLogbook || data.logbook.status !== 'approved')) {
@@ -1252,11 +1431,7 @@
 
             if (hasLogbook) {
                 readonlySection?.classList.remove('hidden');
-                if (readonlyActivity) readonlyActivity.textContent = data.logbook.activity || '-';
-                if (readonlyResult) readonlyResult.textContent = data.logbook.result || '-';
-                if (readonlyResultWrapper) {
-                    readonlyResultWrapper.classList.toggle('hidden', !data.logbook.result);
-                }
+                renderLogbookReadonlyActivities(activities);
 
                 if (data.can_edit) {
                     editActionWrapper?.classList.remove('hidden');
@@ -1278,6 +1453,9 @@
         }
 
         function showLogbookFormMode() {
+            if (currentLoadedLogbookData?.logbook) {
+                setLogbookActivityRows(currentLoadedLogbookData.logbook.activities || []);
+            }
             document.getElementById('logbookReadonlySection')?.classList.add('hidden');
             document.getElementById('logbookFormSection')?.classList.remove('hidden');
         }
@@ -1287,21 +1465,22 @@
             document.getElementById('logbookReadonlySection')?.classList.remove('hidden');
         }
 
-        function updateLogbookCounter(inputId, counterId, max = 2000) {
-            const input = document.getElementById(inputId);
-            const counter = document.getElementById(counterId);
-            if (input && counter) {
-                counter.textContent = `${input.value.length}/${max}`;
-            }
-        }
+        function bindLogbookActivityControls() {
+            const container = document.getElementById('logbookActivitiesContainer');
+            if (!container) return;
 
-        function bindLogbookTextareaCounters() {
-            ['logbookInputActivity', 'logbookInputResult'].forEach(id => {
-                const input = document.getElementById(id);
-                if (!input) return;
-                const counterId = id === 'logbookInputActivity' ? 'logbookActivityCounter' : 'logbookResultCounter';
-                input.addEventListener('input', () => updateLogbookCounter(id, counterId, 2000));
-            });
+            if (container.dataset.bound !== 'true') {
+                container.dataset.bound = 'true';
+                container.addEventListener('input', (event) => {
+                    const input = event.target.closest('[data-field]');
+                    if (!input) return;
+                    updateLogbookRowCounters(input.closest('.logbook-activity-row'));
+                });
+            }
+
+            if (container.querySelectorAll('.logbook-activity-row').length === 0) {
+                setLogbookActivityRows([]);
+            }
         }
 
         function bindLogbookFormSubmit() {
@@ -2097,6 +2276,11 @@
         }
 
         function validateAndStartAbsen(formType) {
+            if (formType === 'keluar' && !hasLogbookToday) {
+                alert('Presensi pulang ditolak: Anda wajib mengisi logbook hari ini dengan minimal 1 kegiatan sebelum absen pulang.');
+                return;
+            }
+
             pendingFormAction = formType;
 
             // Jika GPS sudah tersimpan dan valid
