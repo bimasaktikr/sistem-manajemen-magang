@@ -122,15 +122,7 @@
 
                 <!-- Bagian 1: Tampilan Baca (Readonly Mode) -->
                 <div id="logbookReadonlySection" class="hidden space-y-3">
-                    <div class="p-3.5 bg-gray-50 rounded-xl border border-gray-100">
-                        <span class="text-[10px] uppercase font-semibold text-gray-400 block tracking-wider">Uraian Kegiatan</span>
-                        <p id="logbookReadonlyActivity" class="text-xs text-gray-900 whitespace-pre-line mt-1.5 leading-relaxed font-medium">-</p>
-                    </div>
-
-                    <div id="logbookReadonlyResultWrapper" class="p-3.5 bg-gray-50 rounded-xl border border-gray-100">
-                        <span class="text-[10px] uppercase font-semibold text-gray-400 block tracking-wider">Hasil / Output</span>
-                        <p id="logbookReadonlyResult" class="text-xs text-gray-900 whitespace-pre-line mt-1.5 leading-relaxed font-medium">-</p>
-                    </div>
+                    <div id="logbookReadonlyActivities" class="space-y-3"></div>
 
                     <div id="logbookEditActionWrapper" class="hidden pt-1 flex justify-end">
                         <button type="button" onclick="showLogbookFormMode()"
@@ -148,28 +140,20 @@
                         <input type="hidden" name="date" id="logbookFormDateInput" value="">
 
                         <div>
-                            <label for="logbookInputActivity" class="block text-xs font-semibold text-gray-700 mb-1">
-                                Uraian Kegiatan <span class="text-rose-500">*</span>
-                            </label>
-                            <textarea name="activity" id="logbookInputActivity" rows="5" required maxlength="2000"
-                                placeholder="Tuliskan pekerjaan / kegiatan yang Anda kerjakan pada tanggal ini secara jelas..."
-                                class="w-full text-xs p-3 border border-gray-200 rounded-xl focus:outline-none focus:border-gray-900 focus:ring-1 focus:ring-gray-900 resize-y leading-relaxed bg-white"></textarea>
-                            <div class="flex items-center justify-between mt-1">
-                                <span class="text-[10px] text-gray-400">Minimal 3 karakter.</span>
-                                <span id="logbookActivityCounter" class="text-[10px] text-gray-400 font-mono">0/2000</span>
+                            <div class="flex items-center justify-between gap-2 mb-2">
+                                <label class="block text-xs font-semibold text-gray-700">
+                                    Daftar Kegiatan <span class="text-rose-500">*</span>
+                                </label>
+                                <span class="text-[10px] text-gray-400">Minimal 1 kegiatan per hari</span>
                             </div>
-                        </div>
 
-                        <div>
-                            <label for="logbookInputResult" class="block text-xs font-semibold text-gray-700 mb-1">
-                                Hasil / Output <span class="text-gray-400 font-normal">(opsional)</span>
-                            </label>
-                            <textarea name="result" id="logbookInputResult" rows="3" maxlength="2000"
-                                placeholder="Contoh: laporan selesai, data sudah diinput, dokumen sudah direkap..."
-                                class="w-full text-xs p-3 border border-gray-200 rounded-xl focus:outline-none focus:border-gray-900 focus:ring-1 focus:ring-gray-900 resize-y leading-relaxed bg-white"></textarea>
-                            <div class="flex items-center justify-end mt-1">
-                                <span id="logbookResultCounter" class="text-[10px] text-gray-400 font-mono">0/2000</span>
-                            </div>
+                            <div id="logbookActivitiesContainer" class="space-y-3"></div>
+
+                            <button type="button" id="btnAddLogbookActivity" onclick="addLogbookActivityRow()"
+                                class="mt-3 w-full py-2.5 rounded-xl border border-dashed border-gray-300 hover:border-gray-900 hover:bg-gray-50 text-gray-700 text-xs font-semibold transition flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-plus text-[10px]"></i>
+                                <span>Tambah Kegiatan</span>
+                            </button>
                         </div>
 
                         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-3 border-t border-gray-100">
@@ -183,13 +167,53 @@
                                     Batal
                                 </button>
                                 <button type="submit" id="btnSubmitLogbookForm"
-                                    class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gray-900 hover:bg-black text-white text-xs font-bold transition flex items-center justify-center gap-2 sh         ow-md active:scale-95">
+                                    class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gray-900 hover:bg-black text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-md active:scale-95">
                                     <i class="fa-solid fa-floppy-disk text-[11px]"></i>
                                     <span id="btnSubmitLogbookLabel">Simpan Logbook</span>
                                 </button>
                             </div>
                         </div>
                     </form>
+
+                    <template id="logbookActivityRowTemplate">
+                        <div class="logbook-activity-row p-3.5 bg-gray-50 border border-gray-100 rounded-xl space-y-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="logbook-activity-number text-[11px] font-bold text-gray-700">Kegiatan 1</span>
+                                <button type="button" onclick="removeLogbookActivityRow(this)"
+                                    class="logbook-activity-remove text-[11px] font-semibold text-rose-600 hover:text-rose-800 transition flex items-center gap-1">
+                                    <i class="fa-solid fa-trash-can text-[10px]"></i>
+                                    <span>Hapus</span>
+                                </button>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-700 mb-1">
+                                    Uraian Kegiatan <span class="text-rose-500">*</span>
+                                </label>
+                                <textarea data-field="activity" rows="3" required minlength="3" maxlength="2000"
+                                    aria-label="Uraian kegiatan"
+                                    placeholder="Tuliskan pekerjaan / kegiatan yang Anda kerjakan pada tanggal ini secara jelas..."
+                                    class="w-full text-xs p-3 border border-gray-200 rounded-xl focus:outline-none focus:border-gray-900 focus:ring-1 focus:ring-gray-900 resize-y leading-relaxed bg-white"></textarea>
+                                <div class="flex items-center justify-between mt-1">
+                                    <span class="text-[10px] text-gray-400">Minimal 3 karakter.</span>
+                                    <span data-counter="activity" class="text-[10px] text-gray-400 font-mono">0/2000</span>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-700 mb-1">
+                                    Hasil / Output <span class="text-gray-400 font-normal">(opsional)</span>
+                                </label>
+                                <textarea data-field="result" rows="2" maxlength="2000"
+                                    aria-label="Hasil atau output kegiatan"
+                                    placeholder="Contoh: laporan selesai, data sudah diinput, dokumen sudah direkap..."
+                                    class="w-full text-xs p-3 border border-gray-200 rounded-xl focus:outline-none focus:border-gray-900 focus:ring-1 focus:ring-gray-900 resize-y leading-relaxed bg-white"></textarea>
+                                <div class="flex items-center justify-end mt-1">
+                                    <span data-counter="result" class="text-[10px] text-gray-400 font-mono">0/2000</span>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
                 </div>
 
                 <!-- Bagian 3: Tampilan Kosong Jika Belum Ada Data & Terkunci -->

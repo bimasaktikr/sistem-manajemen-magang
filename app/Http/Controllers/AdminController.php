@@ -655,6 +655,236 @@ class AdminController extends Controller
         return back()->with('success', 'Pendaftaran magang telah ditolak dan kuota tidak terpakai.');
     }
 
+    public function bulkApprovePendaftaran(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'integer|exists:internship_applications,id',
+            'force_over_quota' => 'nullable|boolean',
+        ], [
+            'ids.required' => 'Pilih minimal satu pendaftaran untuk disetujui.',
+            'ids.min' => 'Pilih minimal satu pendaftaran untuk disetujui.',
+        ]);
+
+        if ($validator->fails()) {
+            LogHelper::invalid($request, 'Bulk Approve Pendaftaran (Salah Isi)', $validator->errors());
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'errors' => $validator->errors(), 'message' => $validator->errors()->first()], 422);
+            }
+            return back()->withErrors($validator);
+        }
+
+        $currentUser = Auth::user();
+        $pegawaiDivisionId = ($currentUser && $currentUser->role === 'pegawai')
+            ? ($currentUser->pegawaiProfile?->divisi_id)
+            : null;
+
+        $ids = array_values(array_unique(array_map('intval', $request->input('ids', []))));
+        $applications = InternshipApplication::with(['divisi', 'anggotas.user', 'ketua'])
+            ->whereIn('id', $ids)
+            ->orderBy('id')
+            ->get();
+
+        $defaultGedung = Building::first();
+        if (!$defaultGedung) {
+            $defaultGedung = Building::create([
+                'name' => 'Kantor BPS',
+                'latitude' => -6.1753924,
+                'longitude' => 106.8271528,
+                'radius_meter' => 100,
+            ]);
+        }
+
+        $adminId = $currentUser?->id;
+        $forceOverQuota = $request->boolean('force_over_quota');
+        $approvedCount = 0;
+        $overQuotaCount = 0;
+        $skippedQuota = [];
+        $skippedOther = 0;
+
+        foreach ($applications as $pendaftaran) {
+            if ($pegawaiDivisionId && (int) $pendaftaran->divisi_id !== (int) $pegawaiDivisionId) {
+                $skippedOther++;
+                continue;
+            }
+            if (!in_array($pendaftaran->status, ['pending', 'rescheduled'], true)) {
+                $skippedOther++;
+                continue;
+            }
+
+            $totalAnggota = $pendaftaran->anggotas->count() ?: 1;
+            $labelNama = $pendaftaran->tipe === 'kelompok'
+                ? ($pendaftaran->nama_kelompok ?: 'Kelompok #' . $pendaftaran->id)
+                : ($pendaftaran->anggotas->first()?->nama_lengkap ?? $pendaftaran->ketua?->username ?? '#' . $pendaftaran->id);
+
+            DB::beginTransaction();
+            try {
+                $lockedDivisi = Division::where('id', $pendaftaran->division_id ?? $pendaftaran->divisi_id)->lockForUpdate()->firstOrFail();
+                $tglMulaiCarbon = Carbon::parse($pendaftaran->start_date ?? $pendaftaran->tanggal_mulai);
+                $tglSelesaiCarbon = Carbon::parse($pendaftaran->end_date ?? $pendaftaran->tanggal_selesai);
+                $ketersediaan = $lockedDivisi->cekKetersediaan(
+                    $tglMulaiCarbon->format('Y-m-d'),
+                    $tglSelesaiCarbon->format('Y-m-d'),
+                    $totalAnggota
+                );
+
+                $isOverQuota = false;
+                if (!$ketersediaan['tersedia']) {
+                    if ($forceOverQuota) {
+                        $isOverQuota = true;
+                    } else {
+                        DB::rollBack();
+                        $skippedQuota[] = "{$labelNama} ({$lockedDivisi->nama_divisi})";
+                        continue;
+                    }
+                }
+
+                $pendaftaran->update([
+                    'status' => 'approved',
+                    'is_over_quota' => $isOverQuota,
+                    'admin_note' => $isOverQuota ? 'Disetujui Melebihi Kuota Resmi Divisi' : null,
+                    'approved_by' => $adminId,
+                    'approved_at' => now(),
+                ]);
+
+                foreach ($pendaftaran->anggotas as $anggota) {
+                    $user = $anggota->user;
+                    if ($user) {
+                        $user->update(['role' => 'siswa']);
+                        StudentProfile::updateOrCreate(
+                            ['user_id' => $user->id],
+                            [
+                                'full_name' => $anggota->full_name ?? $anggota->nama_lengkap,
+                                'institution' => $anggota->institution ?? $anggota->asal_univ,
+                                'major' => $anggota->major ?? null,
+                                'building_id' => $defaultGedung ? $defaultGedung->id : 1,
+                                'division_id' => $pendaftaran->division_id ?? $pendaftaran->divisi_id,
+                                'start_date' => $pendaftaran->start_date ?? $pendaftaran->tanggal_mulai,
+                                'end_date' => $pendaftaran->end_date ?? $pendaftaran->tanggal_selesai,
+                            ]
+                        );
+                    }
+                }
+
+                DB::commit();
+                $approvedCount++;
+                if ($isOverQuota) {
+                    $overQuotaCount++;
+                }
+            } catch (\Exception $e) {
+                DB::rollBack();
+                $skippedOther++;
+            }
+        }
+
+        if ($approvedCount === 0 && count($skippedQuota) > 0) {
+            $errMsg = 'Tidak ada pendaftaran yang disetujui karena kuota penuh untuk: ' . implode(', ', $skippedQuota) . '.';
+            LogHelper::fail($request, 'Bulk Approve Pendaftaran Gagal (Kuota Penuh)', $errMsg);
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'needs_over_quota_confirmation' => true,
+                    'message' => $errMsg,
+                ], 422);
+            }
+            return back()->with('error', $errMsg);
+        }
+
+        if ($approvedCount === 0) {
+            $errMsg = 'Tidak ada pendaftaran berstatus menunggu yang dapat disetujui.';
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $errMsg], 422);
+            }
+            return back()->with('error', $errMsg);
+        }
+
+        $msg = "{$approvedCount} pendaftaran magang berhasil disetujui.";
+        if ($overQuotaCount > 0) {
+            $msg .= " ({$overQuotaCount} disetujui melebihi kuota).";
+        }
+        if (count($skippedQuota) > 0) {
+            $msg .= ' Dilewati karena kuota penuh: ' . implode(', ', $skippedQuota) . '.';
+        }
+
+        LogHelper::success($request, 'Bulk Approve Pendaftaran Berhasil', "Pengguna {$currentUser->username} menyetujui {$approvedCount} pendaftaran secara massal.");
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json(['success' => true, 'message' => $msg]);
+        }
+
+        return back()->with('success', $msg);
+    }
+
+    public function bulkRejectPendaftaran(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'integer|exists:internship_applications,id',
+            'catatan_admin' => 'required|string|min:3|max:500',
+        ], [
+            'ids.required' => 'Pilih minimal satu pendaftaran untuk ditolak.',
+            'ids.min' => 'Pilih minimal satu pendaftaran untuk ditolak.',
+            'catatan_admin.required' => 'Alasan penolakan wajib diisi agar dikirim ke semua peserta yang ditolak.',
+            'catatan_admin.min' => 'Alasan penolakan minimal 3 karakter.',
+        ]);
+
+        if ($validator->fails()) {
+            LogHelper::invalid($request, 'Bulk Reject Pendaftaran (Salah Isi)', $validator->errors());
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'errors' => $validator->errors(), 'message' => $validator->errors()->first()], 422);
+            }
+            return back()->withErrors($validator)->withInput();
+        }
+
+        $currentUser = Auth::user();
+        $pegawaiDivisionId = ($currentUser && $currentUser->role === 'pegawai')
+            ? ($currentUser->pegawaiProfile?->divisi_id)
+            : null;
+
+        $ids = array_values(array_unique(array_map('intval', $request->input('ids', []))));
+        $reason = trim($request->input('catatan_admin'));
+        $adminId = $currentUser?->id;
+
+        $applications = InternshipApplication::whereIn('id', $ids)->get();
+        $rejectedCount = 0;
+
+        DB::transaction(function () use ($applications, $pegawaiDivisionId, $reason, $adminId, &$rejectedCount) {
+            foreach ($applications as $pendaftaran) {
+                if ($pegawaiDivisionId && (int) $pendaftaran->divisi_id !== (int) $pegawaiDivisionId) {
+                    continue;
+                }
+                if (!in_array($pendaftaran->status, ['pending', 'rescheduled'], true)) {
+                    continue;
+                }
+
+                $pendaftaran->update([
+                    'status' => 'rejected',
+                    'admin_note' => $reason,
+                    'approved_by' => $adminId,
+                    'approved_at' => now(),
+                ]);
+                $rejectedCount++;
+            }
+        });
+
+        if ($rejectedCount === 0) {
+            $errMsg = 'Tidak ada pendaftaran berstatus menunggu yang dapat ditolak.';
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $errMsg], 422);
+            }
+            return back()->with('error', $errMsg);
+        }
+
+        $msg = "{$rejectedCount} pendaftaran magang berhasil ditolak dengan alasan yang sama.";
+        LogHelper::success($request, 'Bulk Reject Pendaftaran Berhasil', "Pengguna {$currentUser->username} menolak {$rejectedCount} pendaftaran secara massal. Alasan: {$reason}");
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json(['success' => true, 'message' => $msg]);
+        }
+
+        return back()->with('success', $msg);
+    }
+
     public function reschedulePendaftaran(Request $request, $id)
     {
         $validator = Validator::make($request->all(), [

@@ -2,32 +2,34 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\RekapAbsensiExport;
+use App\Helpers\LogHelper;
+use App\Models\Attendance;
+use App\Models\Building;
+use App\Models\Division;
+use App\Models\InternshipApplication;
+use App\Models\Setting;
+use App\Models\StudentMonthlyProgress;
+use App\Models\StudentProfile;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
-use App\Helpers\LogHelper;
-use App\Models\StudentProfile;
-use App\Models\Building;
-use App\Models\EmployeeProfile;
-use Carbon\Carbon;
-use App\Exports\RekapAbsensiExport;
 use Maatwebsite\Excel\Facades\Excel;
-use App\Models\Setting;
-use App\Models\InternshipApplication;
-use App\Models\Division;
-use App\Models\Attendance;
-use App\Models\StudentMonthlyProgress;
 
 class EmployeeController extends Controller
 {
     protected function parseFlexibleDate(?string $val): ?string
     {
-        if (!$val) return null;
+        if (! $val) {
+            return null;
+        }
         $val = trim($val);
         try {
             if (preg_match('/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/', $val, $m)) {
-                return Carbon::createFromDate((int)$m[3], (int)$m[2], (int)$m[1])->toDateString();
+                return Carbon::createFromDate((int) $m[3], (int) $m[2], (int) $m[1])->toDateString();
             }
+
             return Carbon::parse($val)->toDateString();
         } catch (\Exception $e) {
             return null;
@@ -50,9 +52,9 @@ class EmployeeController extends Controller
         $dari = $this->parseFlexibleDate($dariInput);
         $ke = $this->parseFlexibleDate($keInput);
 
-        if ($dari && !$ke) {
+        if ($dari && ! $ke) {
             $ke = $dari;
-        } elseif (!$dari && $ke) {
+        } elseif (! $dari && $ke) {
             $dari = $ke;
         } elseif ($dari && $ke && $dari > $ke) {
             $temp = $dari;
@@ -99,7 +101,7 @@ class EmployeeController extends Controller
         $all_siswas = (clone $baseStudentQuery)
             ->where(function ($q) use ($todayDate) {
                 $q->whereNull('end_date')
-                  ->orWhereDate('end_date', '>=', $todayDate);
+                    ->orWhereDate('end_date', '>=', $todayDate);
             })
             ->with(['division', 'building', 'user.participantProfile'])
             ->orderBy('full_name', 'asc')
@@ -111,7 +113,7 @@ class EmployeeController extends Controller
             $queryStudent->where(function ($q) use ($dari, $ke) {
                 $q->where(function ($periodQ) use ($dari, $ke) {
                     $periodQ->where('start_date', '<=', $ke)
-                            ->where('end_date', '>=', $dari);
+                        ->where('end_date', '>=', $dari);
                 })->orWhereHas('attendances', function ($absQ) use ($dari, $ke) {
                     $absQ->whereBetween('date', [$dari, $ke]);
                 });
@@ -124,20 +126,20 @@ class EmployeeController extends Controller
             $queryStudent->where(function ($q) use ($startOfMonth, $endOfMonth, $targetMonth) {
                 $q->where(function ($periodQ) use ($startOfMonth, $endOfMonth) {
                     $periodQ->where('start_date', '<=', $endOfMonth)
-                            ->where('end_date', '>=', $startOfMonth);
+                        ->where('end_date', '>=', $startOfMonth);
                 })->orWhereHas('attendances', function ($absQ) use ($targetMonth) {
                     $absQ->whereYear('date', $targetMonth->year)
-                         ->whereMonth('date', $targetMonth->month);
+                        ->whereMonth('date', $targetMonth->month);
                 });
             });
         } else {
             $targetDate = $dari ?: $tanggal ?: $todayDate;
             $isWeekendTarget = Carbon::parse($targetDate)->isWeekend();
             $queryStudent->where(function ($q) use ($targetDate, $isWeekendTarget) {
-                if (!$isWeekendTarget) {
+                if (! $isWeekendTarget) {
                     $q->where(function ($periodQ) use ($targetDate) {
                         $periodQ->where('start_date', '<=', $targetDate)
-                                ->where('end_date', '>=', $targetDate);
+                            ->where('end_date', '>=', $targetDate);
                     })->orWhereHas('attendances', function ($absQ) use ($targetDate) {
                         $absQ->whereDate('date', $targetDate);
                     });
@@ -168,7 +170,7 @@ class EmployeeController extends Controller
             'absensis' => $attendanceQuery,
             'division',
             'building',
-            'user.participantProfile'
+            'user.participantProfile',
         ])
             ->orderBy('full_name', 'asc')
             ->get();
@@ -180,13 +182,13 @@ class EmployeeController extends Controller
             $applicationQuery->where('division_id', $employee->division_id);
         }
         $pendaftarans = $applicationQuery->latest()->get();
-        
+
         // Attach min_remaining_quota to each application for the UI
         foreach ($pendaftarans as $p) {
             if (($p->status === 'pending' || $p->status === 'rescheduled') && $p->division) {
                 $check = $p->division->checkAvailability(
-                    $p->start_date->toDateString(), 
-                    $p->end_date->toDateString(), 
+                    $p->start_date->toDateString(),
+                    $p->end_date->toDateString(),
                     $p->members->count()
                 );
                 $p->min_remaining_quota = $check['min_remaining_quota'];
@@ -215,38 +217,40 @@ class EmployeeController extends Controller
         $logKe = $this->parseFlexibleDate($request->input('ke'))
             ?: $this->parseFlexibleDate($request->input('tanggal'));
 
-        if (!$logDari && !$logKe) {
+        if (! $logDari && ! $logKe) {
             $logDari = $todayDate;
             $logKe = $todayDate;
-        } elseif ($logDari && !$logKe) {
+        } elseif ($logDari && ! $logKe) {
             $logKe = $logDari;
-        } elseif (!$logDari && $logKe) {
+        } elseif (! $logDari && $logKe) {
             $logDari = $logKe;
         } elseif ($logDari > $logKe) {
-            $tmp = $logDari; $logDari = $logKe; $logKe = $tmp;
+            $tmp = $logDari;
+            $logDari = $logKe;
+            $logKe = $tmp;
         }
 
         $statusFilter = $request->status;
-        $useStudentScheduleRows = (!$statusFilter || $statusFilter === 'empty');
+        $useStudentScheduleRows = (! $statusFilter || $statusFilter === 'empty');
 
         if ($useStudentScheduleRows) {
             $todayCarbon = Carbon::today();
 
             $studentLogQuery = clone $baseStudentQuery;
             if ($request->filled('q')) {
-                $term = '%' . trim($request->q) . '%';
+                $term = '%'.trim($request->q).'%';
                 $studentLogQuery->where(fn ($q) => $q->where('full_name', 'like', $term)->orWhere('institution', 'like', $term));
             }
 
             $studentLogQuery->where(function ($q) use ($logDari, $logKe) {
                 $q->where(function ($p) use ($logDari, $logKe) {
                     $p->where('start_date', '<=', $logKe)
-                      ->where('end_date', '>=', $logDari);
+                        ->where('end_date', '>=', $logDari);
                 })->orWhereHas('logbooks', fn ($lq) => $lq->whereBetween('date', [$logDari, $logKe]));
             });
 
             $scheduleStudents = $studentLogQuery
-                ->with(['division', 'building', 'logbooks' => fn ($lq) => $lq->whereBetween('date', [$logDari, $logKe])->with('reviewer')])
+                ->with(['division', 'building', 'logbooks' => fn ($lq) => $lq->whereBetween('date', [$logDari, $logKe])->with(['reviewer', 'activities'])])
                 ->orderBy('full_name', 'asc')
                 ->get();
 
@@ -271,6 +275,7 @@ class EmployeeController extends Controller
                             if ($statusFilter !== 'empty') {
                                 $combinedRows->push($existingLog);
                             }
+
                             continue;
                         }
 
@@ -281,7 +286,7 @@ class EmployeeController extends Controller
 
                         $rawStart = $st->getRawOriginal('start_date') ? substr((string) $st->getRawOriginal('start_date'), 0, 10) : null;
                         $rawEnd = $st->getRawOriginal('end_date') ? substr((string) $st->getRawOriginal('end_date'), 0, 10) : null;
-                        $inPeriod = (!$rawStart || $dateStr >= $rawStart) && (!$rawEnd || $dateStr <= $rawEnd);
+                        $inPeriod = (! $rawStart || $dateStr >= $rawStart) && (! $rawEnd || $dateStr <= $rawEnd);
 
                         if ($inPeriod) {
                             $isMissed = $d->lte($cutoffH2);
@@ -293,7 +298,7 @@ class EmployeeController extends Controller
                                 'activity' => $isMissed
                                     ? 'Tidak mengisi logbook (melewati batas H+1)'
                                     : 'Belum mengisi logbook',
-                                'result' => null,
+                                'activities' => collect(),
                                 'status' => $isMissed ? 'missed' : 'empty',
                                 'status_label' => $isMissed ? 'Kosong (Terlewat)' : 'Belum Mengisi',
                                 'status_badge' => $isMissed
@@ -321,14 +326,14 @@ class EmployeeController extends Controller
                 ->where('status', $statusFilter)
                 ->whereBetween('date', [$logDari, $logKe]);
             if ($request->filled('q')) {
-                $term = '%' . trim($request->q) . '%';
+                $term = '%'.trim($request->q).'%';
                 $logbookBase->whereHas('student', fn ($q) => $q
                     ->where('full_name', 'like', $term)
                     ->orWhere('institution', 'like', $term));
             }
 
             $logbooks = (clone $logbookBase)
-                ->with(['student.division', 'student.building', 'reviewer'])
+                ->with(['student.division', 'student.building', 'reviewer', 'activities'])
                 ->orderByDesc('date')
                 ->orderByDesc('created_at')
                 ->paginate(15)
@@ -344,7 +349,7 @@ class EmployeeController extends Controller
         ];
 
         $logbookPayload = $logbooks->getCollection()
-            ->filter(fn ($logbook) => !empty($logbook->id))
+            ->filter(fn ($logbook) => ! empty($logbook->id))
             ->map(function (\App\Models\Logbook $logbook) {
                 return [
                     'id' => $logbook->id,
@@ -352,14 +357,16 @@ class EmployeeController extends Controller
                     'institution' => $logbook->student->institution ?: '-',
                     'division' => $logbook->student->division->nama_divisi ?? '-',
                     'date' => $logbook->date->locale('id')->translatedFormat('l, d F Y'),
-                    'activity' => $logbook->activity,
-                    'result' => $logbook->result,
+                    'activities' => $logbook->activities->map(fn ($item) => [
+                        'activity' => $item->activity,
+                        'result' => $item->result,
+                    ])->values(),
                     'status' => $logbook->status,
                     'status_label' => $logbook->status_label,
                     'status_badge' => $logbook->status_badge,
                     'review_note' => $logbook->review_note,
                     'reviewer' => $logbook->reviewer->username ?? null,
-                    'reviewed_at' => $logbook->reviewed_at?->locale('id')->translatedFormat('d M Y, H:i') . ' WIB',
+                    'reviewed_at' => $logbook->reviewed_at?->locale('id')->translatedFormat('d M Y, H:i').' WIB',
                     'approve_url' => route('pegawai.logbook.approve', $logbook),
                     'reject_url' => route('pegawai.logbook.reject', $logbook),
                 ];
@@ -377,7 +384,7 @@ class EmployeeController extends Controller
         }
 
         if ($request->filled('q')) {
-            $term = '%' . trim($request->q) . '%';
+            $term = '%'.trim($request->q).'%';
             $progresQuery->whereHas('student', fn ($q) => $q
                 ->where('full_name', 'like', $term)
                 ->orWhere('institution', 'like', $term));
@@ -395,7 +402,7 @@ class EmployeeController extends Controller
         $activeStudentsForProgress = (clone $baseStudentQuery)
             ->where(function ($q) use ($todayDate) {
                 $q->whereNull('end_date')
-                  ->orWhereDate('end_date', '>=', $todayDate);
+                    ->orWhereDate('end_date', '>=', $todayDate);
             })
             ->with(['division', 'building', 'user.participantProfile', 'monthlyProgresses.reviewer'])
             ->orderBy('full_name', 'asc')
@@ -464,11 +471,11 @@ class EmployeeController extends Controller
                 'is_complete' => $isComplete,
                 'final_message' => $st->final_message,
                 'save_message_url' => route('pegawai.siswa.final_message', $st->id),
-                'has_certificate' => (bool)$cert,
+                'has_certificate' => (bool) $cert,
                 'certificate_id' => $cert?->id,
                 'certificate_number' => $cert?->certificate_number,
                 'certificate_url' => $cert ? route('sertifikat.show', $cert->id) : null,
-                'default_cert_number' => 'B-' . str_pad($st->id, 3, '0', STR_PAD_LEFT) . '/35730/KP.010/' . now()->format('m/Y'),
+                'default_cert_number' => 'B-'.str_pad($st->id, 3, '0', STR_PAD_LEFT).'/35730/KP.010/'.now()->format('m/Y'),
                 'months' => $months,
             ];
         });
@@ -486,14 +493,14 @@ class EmployeeController extends Controller
                 'user.ledApplications',
                 'user.memberApplications',
                 'attendances.leaveType',
-                'logbooks',
+                'logbooks.activities',
                 'monthlyProgresses',
                 'certificate',
             ])
             ->orderBy('end_date', 'desc')
             ->get();
 
-        $historyStudents = $historyStudentsRaw->map(function ($st) use ($todayDate) {
+        $historyStudents = $historyStudentsRaw->map(function ($st) {
             $user = $st->user;
             $app = $user ? ($user->activeApplication() ?: $user->ledApplications->first() ?: $user->memberApplications->first()) : null;
             $cert = $st->certificate ?? $user?->certificate;
@@ -504,7 +511,7 @@ class EmployeeController extends Controller
                     'action' => $app->status === 'resigned' ? 'approved' : ($app->status === 'approved' ? 'rejected' : 'requested'),
                     'status_label' => $app->status === 'resigned' ? 'Pengunduran Diri Disetujui' : ($app->status === 'approved' ? 'Pengunduran Diri Ditolak Pegawai' : 'Mengajukan Pengunduran Diri'),
                     'reason' => $app->alasan_undur_diri,
-                    'proof' => $app->bukti_undur_diri ? (str_starts_with($app->bukti_undur_diri, 'http') ? $app->bukti_undur_diri : asset('storage/' . $app->bukti_undur_diri)) : null,
+                    'proof' => $app->bukti_undur_diri ? (str_starts_with($app->bukti_undur_diri, 'http') ? $app->bukti_undur_diri : asset('storage/'.$app->bukti_undur_diri)) : null,
                     'note' => $app->catatan_undur_diri_admin,
                     'created_at' => $app->tgl_undur_diri ? $app->tgl_undur_diri->translatedFormat('d F Y, H:i') : '-',
                 ];
@@ -518,8 +525,8 @@ class EmployeeController extends Controller
             $persenHadir = $totalHari > 0 ? round(($totalHadir / $totalHari) * 100) : 100;
 
             $pProfile = $st->user?->participantProfile;
-            $cvUrl = $pProfile?->cv_path ? (str_starts_with($pProfile->cv_path, 'http') ? $pProfile->cv_path : asset('storage/' . $pProfile->cv_path)) : null;
-            $portoUrl = $pProfile?->portofolio_path ? (str_starts_with($pProfile->portofolio_path, 'http') ? $pProfile->portofolio_path : asset('storage/' . $pProfile->portofolio_path)) : ($pProfile?->portofolio_url ?? null);
+            $cvUrl = $pProfile?->cv_path ? (str_starts_with($pProfile->cv_path, 'http') ? $pProfile->cv_path : asset('storage/'.$pProfile->cv_path)) : null;
+            $portoUrl = $pProfile?->portofolio_path ? (str_starts_with($pProfile->portofolio_path, 'http') ? $pProfile->portofolio_path : asset('storage/'.$pProfile->portofolio_path)) : ($pProfile?->portofolio_url ?? null);
 
             $isEnded = $st->end_date && Carbon::parse($st->end_date)->endOfDay()->lt(now());
 
@@ -540,7 +547,7 @@ class EmployeeController extends Controller
                 'cv_url' => $cvUrl,
                 'porto_url' => $portoUrl,
                 'final_message' => $st->final_message,
-                'has_certificate' => (bool)$cert && !in_array($app?->status, ['resigned', 'terminated']),
+                'has_certificate' => (bool) $cert && ! in_array($app?->status, ['resigned', 'terminated']),
                 'certificate_id' => $cert?->id,
                 'certificate_number' => $cert?->certificate_number,
                 'certificate_predicate' => $cert?->predicate,
@@ -566,8 +573,10 @@ class EmployeeController extends Controller
                 ]),
                 'logbooks' => $st->logbooks->sortByDesc('date')->values()->map(fn ($lb) => [
                     'tanggal' => Carbon::parse($lb->date)->translatedFormat('l, d F Y'),
-                    'activity' => $lb->activity,
-                    'obstacle' => $lb->obstacle,
+                    'activities' => $lb->activities->map(fn ($item) => [
+                        'activity' => $item->activity,
+                        'result' => $item->result,
+                    ])->values(),
                     'status' => $lb->status,
                     'status_badge' => $lb->status_badge,
                 ]),
@@ -588,15 +597,15 @@ class EmployeeController extends Controller
         if ($displayMode === 'range') {
             $logMessage .= " periode $dari s/d $ke";
         } elseif ($tanggal) {
-            $logMessage .= " pada tanggal: " . Carbon::parse($tanggal)->format('d M Y');
+            $logMessage .= ' pada tanggal: '.Carbon::parse($tanggal)->format('d M Y');
         } elseif ($bulan) {
-            $logMessage .= " pada bulan: " . Carbon::parse($bulan)->format('F Y');
+            $logMessage .= ' pada bulan: '.Carbon::parse($bulan)->format('F Y');
         } else {
-            $logMessage .= " (semua data)";
+            $logMessage .= ' (semua data)';
         }
 
         if ($building) {
-            $logMessage .= ' di gedung: ' . $building->name;
+            $logMessage .= ' di gedung: '.$building->name;
         }
 
         LogHelper::log($request, 'Lihat Rekap Absensi & Seleksi', $logMessage);
@@ -730,6 +739,7 @@ class EmployeeController extends Controller
     public function kalenderKuota(Request $request)
     {
         $request->merge(['tab' => 'kalender']);
+
         return $this->rekapAbsensi($request);
     }
 
@@ -749,7 +759,7 @@ class EmployeeController extends Controller
         $tanggal = $request->input('tanggal', now()->toDateString());
         if ($request->filled('bulan')) {
             $displayMode = 'monthly';
-            list($tahun, $bulan) = explode('-', $request->bulan);
+            [$tahun, $bulan] = explode('-', $request->bulan);
             $query->with(['attendances' => function ($q) use ($bulan, $tahun) {
                 $q->whereMonth('date', $bulan)
                     ->whereYear('date', $tahun)
@@ -775,11 +785,11 @@ class EmployeeController extends Controller
                 $query->where(function ($q) use ($startOfMonth, $endOfMonth, $targetMonth) {
                     $queryPeriod = function ($periodQ) use ($startOfMonth, $endOfMonth) {
                         $periodQ->where('start_date', '<=', $endOfMonth)
-                                ->where('end_date', '>=', $startOfMonth);
+                            ->where('end_date', '>=', $startOfMonth);
                     };
                     $q->where($queryPeriod)->orWhereHas('attendances', function ($absQ) use ($targetMonth) {
                         $absQ->whereYear('date', $targetMonth->year)
-                             ->whereMonth('date', $targetMonth->month);
+                            ->whereMonth('date', $targetMonth->month);
                     });
                 });
             } elseif ($tanggal) {
@@ -787,7 +797,7 @@ class EmployeeController extends Controller
                 $query->where(function ($q) use ($targetDate) {
                     $queryPeriod = function ($periodQ) use ($targetDate) {
                         $periodQ->where('start_date', '<=', $targetDate)
-                                ->where('end_date', '>=', $targetDate);
+                            ->where('end_date', '>=', $targetDate);
                     };
                     $q->where($queryPeriod)->orWhereHas('attendances', function ($absQ) use ($targetDate) {
                         $absQ->whereDate('date', $targetDate);
@@ -800,7 +810,7 @@ class EmployeeController extends Controller
         $jamTelat = Setting::where('key', 'jam_telat')->value('value') ?? '08:16:00';
 
         $periode = $request->filled('bulan') ? $request->bulan : $tanggal;
-        $filename = 'rekap-absensi-pegawai-' . $periode . '.xlsx';
+        $filename = 'rekap-absensi-pegawai-'.$periode.'.xlsx';
 
         return Excel::download(new RekapAbsensiExport($siswas, $tanggal), $filename);
     }
@@ -832,7 +842,7 @@ class EmployeeController extends Controller
                         'wfh_end_date' => null,
                         'is_wfh_today' => false,
                         'wfh_status_label' => 'WFO (Normal)',
-                    ]
+                    ],
                 ]);
             }
 
@@ -844,7 +854,7 @@ class EmployeeController extends Controller
             $studentProfile->update([
                 'wfh_start_date' => $today,
                 'wfh_end_date' => $today,
-                'wfh_notes' => $request->input('wfh_notes', 'WFH Hari Ini (' . Carbon::today()->translatedFormat('d F Y') . ')'),
+                'wfh_notes' => $request->input('wfh_notes', 'WFH Hari Ini ('.Carbon::today()->translatedFormat('d F Y').')'),
             ]);
 
             LogHelper::success(
@@ -862,7 +872,7 @@ class EmployeeController extends Controller
                         'wfh_end_date' => $today,
                         'is_wfh_today' => true,
                         'wfh_status_label' => 'WFH Aktif (Hari Ini)',
-                    ]
+                    ],
                 ]);
             }
 
@@ -885,7 +895,7 @@ class EmployeeController extends Controller
             $studentProfile->update([
                 'wfh_start_date' => $startDate,
                 'wfh_end_date' => $endDate,
-                'wfh_notes' => $request->input('wfh_notes', 'WFH ' . Carbon::parse($startDate)->format('d/m/Y') . ' - ' . Carbon::parse($endDate)->format('d/m/Y')),
+                'wfh_notes' => $request->input('wfh_notes', 'WFH '.Carbon::parse($startDate)->format('d/m/Y').' - '.Carbon::parse($endDate)->format('d/m/Y')),
             ]);
 
             $tglMulaiIndo = Carbon::parse($startDate)->translatedFormat('d M Y');
@@ -906,7 +916,7 @@ class EmployeeController extends Controller
                         'wfh_end_date' => $endDate,
                         'is_wfh_today' => $studentProfile->isWfhOn(),
                         'wfh_status_label' => "WFH Aktif ({$tglMulaiIndo} - {$tglSelesaiIndo})",
-                    ]
+                    ],
                 ]);
             }
 
@@ -986,6 +996,7 @@ class EmployeeController extends Controller
                     'message' => $validator->errors()->first(),
                 ], 422);
             }
+
             return redirect()
                 ->route('pegawai.absensi.rekap', ['tab' => 'kuota'])
                 ->withErrors($validator)
@@ -1007,7 +1018,7 @@ class EmployeeController extends Controller
         LogHelper::success(
             $request,
             'Update Kuota & Deskripsi Divisi',
-            "Pegawai memperbarui divisi {$divisi->nama_divisi} (kuota: {$divisi->kuota}, aktivitas: " . count($aktivitas) . ")."
+            "Pegawai memperbarui divisi {$divisi->nama_divisi} (kuota: {$divisi->kuota}, aktivitas: ".count($aktivitas).').'
         );
 
         $message = "Kuota, deskripsi, dan aktivitas divisi '{$divisi->nama_divisi}' berhasil diperbarui.";

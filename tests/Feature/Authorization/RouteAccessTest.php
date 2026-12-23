@@ -92,7 +92,12 @@ class RouteAccessTest extends TestCase
         $admin = User::factory()->admin()->create();
 
         $this->actingAs($admin)
-            ->post('/siswa/logbook', ['date' => now()->toDateString(), 'activity' => 'Mencoba mengisi'])
+            ->post('/siswa/logbook', [
+                'date' => now()->toDateString(),
+                'activities' => [
+                    ['activity' => 'Mencoba mengisi'],
+                ],
+            ])
             ->assertRedirect('/admin/dashboard');
 
         $this->assertDatabaseCount('logbooks', 0);

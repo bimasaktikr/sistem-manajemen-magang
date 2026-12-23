@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Logbook;
 
+use App\Models\EmployeeProfile;
 use App\Models\Logbook;
 use App\Models\Setting;
 use App\Models\StudentProfile;
@@ -13,25 +14,79 @@ class DailyReportTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_student_can_submit_todays_logbook_as_pending_review(): void
+    public function test_student_can_submit_todays_logbook_with_multiple_activities_as_pending_review(): void
     {
         $student = StudentProfile::factory()->active()->create();
 
         $this->actingAs($student->user)
             ->post('/siswa/logbook', [
                 'date' => '2026-06-15',
-                'activity' => 'Merekap data survei harga konsumen',
-                'result' => 'Tabel rekap selesai',
+                'activities' => [
+                    [
+                        'activity' => 'Merekap data survei harga konsumen',
+                        'result' => 'Tabel rekap selesai',
+                    ],
+                    [
+                        'activity' => 'Menginput data ke sistem',
+                        'result' => '',
+                    ],
+                ],
             ])
             ->assertRedirect(route('siswa.absen.form', ['tab' => 'logbook', 'date' => '2026-06-15']))
             ->assertSessionHas('success');
 
-        $logbook = Logbook::firstOrFail();
+        $logbook = Logbook::with('activities')->firstOrFail();
         $this->assertSame($student->id, $logbook->student_id);
         $this->assertSame('2026-06-15', $logbook->date->toDateString());
-        $this->assertSame('Merekap data survei harga konsumen', $logbook->activity);
-        $this->assertSame('Tabel rekap selesai', $logbook->result);
         $this->assertSame(Logbook::STATUS_PENDING, $logbook->status);
+        $this->assertCount(2, $logbook->activities);
+
+        $this->assertSame('Merekap data survei harga konsumen', $logbook->activities[0]->activity);
+        $this->assertSame('Tabel rekap selesai', $logbook->activities[0]->result);
+        $this->assertSame(1, $logbook->activities[0]->sort_order);
+
+        $this->assertSame('Menginput data ke sistem', $logbook->activities[1]->activity);
+        $this->assertNull($logbook->activities[1]->result);
+        $this->assertSame(2, $logbook->activities[1]->sort_order);
+    }
+
+    public function test_logbook_allows_more_than_ten_activities_in_a_day(): void
+    {
+        $student = StudentProfile::factory()->active()->create();
+        $activities = collect(range(1, 12))
+            ->map(fn ($i) => ['activity' => "Kegiatan ke-{$i}", 'result' => "Hasil ke-{$i}"])
+            ->all();
+
+        $this->actingAs($student->user)
+            ->postJson('/siswa/logbook', [
+                'date' => '2026-06-15',
+                'activities' => $activities,
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('logbook.activities.11.activity', 'Kegiatan ke-12')
+            ->assertJsonPath('logbook.activities.11.result', 'Hasil ke-12');
+
+        $logbook = Logbook::with('activities')->firstOrFail();
+        $this->assertCount(12, $logbook->activities);
+        $this->assertSame('Kegiatan ke-12', $logbook->activities[11]->activity);
+        $this->assertSame(12, $logbook->activities[11]->sort_order);
+    }
+
+    public function test_logbook_submission_requires_at_least_one_activity(): void
+    {
+        $student = StudentProfile::factory()->active()->create();
+
+        $this->actingAs($student->user)
+            ->postJson('/siswa/logbook', [
+                'date' => '2026-06-15',
+                'activities' => [],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('activities');
+
+        $this->assertDatabaseCount('logbooks', 0);
+        $this->assertDatabaseCount('logbook_activities', 0);
     }
 
     public function test_logbook_submission_returns_json_when_requested(): void
@@ -41,11 +96,17 @@ class DailyReportTest extends TestCase
         $this->actingAs($student->user)
             ->postJson('/siswa/logbook', [
                 'date' => '2026-06-15',
-                'activity' => 'Mengolah data statistik',
+                'activities' => [
+                    ['activity' => 'Mengolah data statistik'],
+                    ['activity' => 'Menyusun laporan harian', 'result' => 'Draft laporan'],
+                ],
             ])
             ->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('logbook.status', Logbook::STATUS_PENDING);
+            ->assertJsonPath('logbook.status', Logbook::STATUS_PENDING)
+            ->assertJsonPath('logbook.activities.0.activity', 'Mengolah data statistik')
+            ->assertJsonPath('logbook.activities.1.activity', 'Menyusun laporan harian')
+            ->assertJsonPath('logbook.activities.1.result', 'Draft laporan');
     }
 
     public function test_logbook_is_auto_approved_when_review_is_disabled(): void
@@ -56,7 +117,9 @@ class DailyReportTest extends TestCase
         $this->actingAs($student->user)
             ->postJson('/siswa/logbook', [
                 'date' => '2026-06-15',
-                'activity' => 'Mengolah data statistik',
+                'activities' => [
+                    ['activity' => 'Mengolah data statistik'],
+                ],
             ])
             ->assertOk()
             ->assertJsonPath('logbook.status', Logbook::STATUS_APPROVED);
@@ -77,22 +140,45 @@ class DailyReportTest extends TestCase
             ->assertJsonValidationErrors($field);
 
         $this->assertDatabaseCount('logbooks', 0);
+        $this->assertDatabaseCount('logbook_activities', 0);
     }
 
     public static function invalidLogbookPayloads(): array
     {
         $valid = [
             'date' => '2026-06-15',
-            'activity' => 'Kegiatan yang valid',
+            'activities' => [
+                [
+                    'activity' => 'Kegiatan yang valid',
+                    'result' => 'Hasil yang valid',
+                ],
+            ],
         ];
 
         return [
             'missing date' => [array_diff_key($valid, ['date' => true]), 'date'],
             'bad date format' => [array_merge($valid, ['date' => '15-06-2026']), 'date'],
-            'missing activity' => [array_diff_key($valid, ['activity' => true]), 'activity'],
-            'activity too short' => [array_merge($valid, ['activity' => 'ab']), 'activity'],
-            'activity too long' => [array_merge($valid, ['activity' => str_repeat('a', 2001)]), 'activity'],
-            'result too long' => [array_merge($valid, ['result' => str_repeat('b', 2001)]), 'result'],
+            'missing activities' => [array_diff_key($valid, ['activities' => true]), 'activities'],
+            'empty activities' => [array_merge($valid, ['activities' => []]), 'activities'],
+            'missing activity text' => [
+                array_merge($valid, ['activities' => [['result' => 'Tanpa uraian']]]),
+                'activities.0.activity',
+            ],
+            'activity too short' => [
+                array_merge($valid, ['activities' => [['activity' => 'ab']]]),
+                'activities.0.activity',
+            ],
+            'activity too long' => [
+                array_merge($valid, ['activities' => [['activity' => str_repeat('a', 2001)]]]),
+                'activities.0.activity',
+            ],
+            'result too long' => [
+                array_merge($valid, ['activities' => [[
+                    'activity' => 'Kegiatan yang valid',
+                    'result' => str_repeat('b', 2001),
+                ]]]),
+                'activities.0.result',
+            ],
         ];
     }
 
@@ -103,7 +189,9 @@ class DailyReportTest extends TestCase
         $this->actingAs($student->user)
             ->postJson('/siswa/logbook', [
                 'date' => '2026-06-16',
-                'activity' => 'Mencoba mengisi masa depan',
+                'activities' => [
+                    ['activity' => 'Mencoba mengisi masa depan'],
+                ],
             ])
             ->assertStatus(422)
             ->assertJsonPath('success', false);
@@ -118,7 +206,9 @@ class DailyReportTest extends TestCase
         $this->actingAs($student->user)
             ->postJson('/siswa/logbook', [
                 'date' => '2026-06-14',
-                'activity' => 'Mengisi logbook kemarin',
+                'activities' => [
+                    ['activity' => 'Mengisi logbook kemarin'],
+                ],
             ])
             ->assertOk()
             ->assertJsonPath('success', true);
@@ -133,7 +223,9 @@ class DailyReportTest extends TestCase
         $this->actingAs($student->user)
             ->postJson('/siswa/logbook', [
                 'date' => '2026-06-13',
-                'activity' => 'Mencoba mengisi logbook kedaluwarsa',
+                'activities' => [
+                    ['activity' => 'Mencoba mengisi logbook kedaluwarsa'],
+                ],
             ])
             ->assertStatus(422)
             ->assertJsonPath('success', false);
@@ -153,7 +245,9 @@ class DailyReportTest extends TestCase
         $this->actingAs($student->user)
             ->postJson('/siswa/logbook', [
                 'date' => '2026-06-14',
-                'activity' => 'Di luar periode magang',
+                'activities' => [
+                    ['activity' => 'Di luar periode magang'],
+                ],
             ])
             ->assertStatus(422)
             ->assertJsonPath('success', false);
@@ -161,48 +255,67 @@ class DailyReportTest extends TestCase
         $this->assertDatabaseCount('logbooks', 0);
     }
 
-    public function test_student_can_update_their_pending_logbook_for_today(): void
+    public function test_student_can_update_their_pending_logbook_activities_for_today(): void
     {
         $student = StudentProfile::factory()->active()->create();
-        $existing = Logbook::factory()->for($student, 'student')->create([
-            'date' => '2026-06-15',
-            'activity' => 'Kegiatan lama',
-            'status' => Logbook::STATUS_PENDING,
-        ]);
+        $existing = Logbook::factory()
+            ->for($student, 'student')
+            ->withActivities([
+                ['activity' => 'Kegiatan lama', 'result' => 'Hasil lama'],
+            ])
+            ->create([
+                'date' => '2026-06-15',
+                'status' => Logbook::STATUS_PENDING,
+            ]);
 
         $this->actingAs($student->user)
             ->postJson('/siswa/logbook', [
                 'date' => '2026-06-15',
-                'activity' => 'Kegiatan yang sudah diperbaiki',
-                'result' => 'Hasil baru',
+                'activities' => [
+                    ['activity' => 'Kegiatan yang sudah diperbaiki', 'result' => 'Hasil baru'],
+                    ['activity' => 'Kegiatan tambahan', 'result' => 'Hasil tambahan'],
+                ],
             ])
             ->assertOk()
             ->assertJsonPath('success', true);
 
         $this->assertDatabaseCount('logbooks', 1);
+        $this->assertDatabaseCount('logbook_activities', 2);
+        $this->assertDatabaseMissing('logbook_activities', ['activity' => 'Kegiatan lama']);
+
         $existing->refresh();
-        $this->assertSame('Kegiatan yang sudah diperbaiki', $existing->activity);
-        $this->assertSame('Hasil baru', $existing->result);
         $this->assertSame(Logbook::STATUS_PENDING, $existing->status);
+        $this->assertSame('Kegiatan yang sudah diperbaiki', $existing->activities[0]->activity);
+        $this->assertSame('Hasil baru', $existing->activities[0]->result);
+        $this->assertSame('Kegiatan tambahan', $existing->activities[1]->activity);
+        $this->assertSame('Hasil tambahan', $existing->activities[1]->result);
     }
 
     public function test_approved_logbook_cannot_be_changed(): void
     {
         $student = StudentProfile::factory()->active()->create();
-        $approved = Logbook::factory()->for($student, 'student')->approved()->create([
-            'date' => '2026-06-15',
-            'activity' => 'Kegiatan yang sudah disetujui',
-        ]);
+        $approved = Logbook::factory()
+            ->for($student, 'student')
+            ->withActivities([
+                ['activity' => 'Kegiatan yang sudah disetujui'],
+            ])
+            ->approved()
+            ->create([
+                'date' => '2026-06-15',
+            ]);
 
         $this->actingAs($student->user)
             ->postJson('/siswa/logbook', [
                 'date' => '2026-06-15',
-                'activity' => 'Usaha mengubah',
+                'activities' => [
+                    ['activity' => 'Usaha mengubah'],
+                ],
             ])
             ->assertStatus(422)
             ->assertJsonPath('success', false);
 
-        $this->assertSame('Kegiatan yang sudah disetujui', $approved->fresh()->activity);
+        $approved->refresh();
+        $this->assertSame('Kegiatan yang sudah disetujui', $approved->activities[0]->activity);
     }
 
     public function test_logbook_detail_returns_the_students_own_entry_with_editability_flags(): void
@@ -210,10 +323,16 @@ class DailyReportTest extends TestCase
         $student = StudentProfile::factory()->active()->create();
         $other = StudentProfile::factory()->active()->create();
 
-        $logbook = Logbook::factory()->for($student, 'student')->create([
-            'date' => '2026-06-15',
-            'status' => Logbook::STATUS_PENDING,
-        ]);
+        $logbook = Logbook::factory()
+            ->for($student, 'student')
+            ->withActivities([
+                ['activity' => 'Kegiatan pertama', 'result' => 'Hasil pertama'],
+                ['activity' => 'Kegiatan kedua', 'result' => 'Hasil kedua'],
+            ])
+            ->create([
+                'date' => '2026-06-15',
+                'status' => Logbook::STATUS_PENDING,
+            ]);
         Logbook::factory()->for($other, 'student')->create(['date' => '2026-06-14']);
 
         $this->actingAs($student->user)
@@ -221,7 +340,11 @@ class DailyReportTest extends TestCase
             ->assertOk()
             ->assertJsonPath('exists', true)
             ->assertJsonPath('can_edit', true)
-            ->assertJsonPath('logbook.id', $logbook->id);
+            ->assertJsonPath('logbook.id', $logbook->id)
+            ->assertJsonPath('logbook.activities.0.activity', 'Kegiatan pertama')
+            ->assertJsonPath('logbook.activities.0.result', 'Hasil pertama')
+            ->assertJsonPath('logbook.activities.1.activity', 'Kegiatan kedua')
+            ->assertJsonPath('logbook.activities.1.result', 'Hasil kedua');
 
         $this->actingAs($student->user)
             ->getJson('/siswa/logbook/detail?date=2026-06-14')
@@ -324,35 +447,100 @@ class DailyReportTest extends TestCase
         $this->assertSame($pegawai->id, $logbook->reviewed_by);
     }
 
+    public function test_supervisor_logbook_list_shows_all_activities_for_a_day(): void
+    {
+        $employee = EmployeeProfile::factory()->create();
+        $student = StudentProfile::factory()->active()->create([
+            'division_id' => $employee->division_id,
+            'full_name' => 'Siswa Logbook',
+        ]);
+        Logbook::factory()
+            ->for($student, 'student')
+            ->withActivities([
+                ['activity' => 'Kegiatan pertama', 'result' => 'Hasil pertama'],
+                ['activity' => 'Kegiatan kedua', 'result' => 'Hasil kedua'],
+            ])
+            ->create(['date' => '2026-06-15']);
+
+        $this->actingAs($employee->user)
+            ->get('/pegawai/rekap-absensi?tab=logbook&dari=2026-06-15&ke=2026-06-15')
+            ->assertOk()
+            ->assertSee('Kegiatan pertama')
+            ->assertSee('Kegiatan kedua')
+            ->assertSee('Hasil kedua');
+    }
+
     public function test_student_can_export_their_monthly_logbook(): void
     {
         $student = StudentProfile::factory()->active()->create(['full_name' => 'Budi Santoso']);
-        Logbook::factory()->for($student, 'student')->create([
-            'date' => '2026-06-10',
-            'activity' => 'Kegiatan ekspor logbook',
-        ]);
+        Logbook::factory()
+            ->for($student, 'student')
+            ->withActivities([
+                ['activity' => 'Kegiatan ekspor logbook', 'result' => 'Hasil ekspor logbook'],
+                ['activity' => 'Kegiatan ekspor kedua', 'result' => 'Hasil ekspor kedua'],
+            ])
+            ->create([
+                'date' => '2026-06-10',
+            ]);
 
         $this->actingAs($student->user)
             ->get('/siswa/logbook/export?bulan=6&tahun=2026')
             ->assertOk()
             ->assertSee('Budi Santoso')
-            ->assertSee('Kegiatan ekspor logbook');
+            ->assertSee('Kegiatan ekspor logbook')
+            ->assertSee('Hasil ekspor logbook')
+            ->assertSee('Kegiatan ekspor kedua')
+            ->assertSee('Hasil ekspor kedua');
     }
 
     public function test_supervisor_can_export_a_students_monthly_logbook(): void
     {
         $pegawai = User::factory()->pegawai()->create();
         $student = StudentProfile::factory()->active()->create(['full_name' => 'Siti Aminah']);
-        Logbook::factory()->for($student, 'student')->create([
-            'date' => '2026-06-10',
-            'activity' => 'Kegiatan ekspor oleh pegawai',
-        ]);
+        Logbook::factory()
+            ->for($student, 'student')
+            ->withActivities([
+                ['activity' => 'Kegiatan ekspor oleh pegawai'],
+            ])
+            ->create([
+                'date' => '2026-06-10',
+            ]);
 
         $this->actingAs($pegawai)
             ->get("/pegawai/siswa/{$student->id}/logbook/export?bulan=6&tahun=2026")
             ->assertOk()
             ->assertSee('Siti Aminah')
             ->assertSee('Kegiatan ekspor oleh pegawai');
+    }
+
+    public function test_student_attendance_page_renders_multi_activity_logbook_form(): void
+    {
+        $student = StudentProfile::factory()->active()->create();
+
+        $this->actingAs($student->user)
+            ->get('/siswa/absen?tab=logbook')
+            ->assertOk()
+            ->assertSee('id="logbookActivitiesContainer"', false)
+            ->assertSee('id="logbookActivityRowTemplate"', false);
+    }
+
+    public function test_student_completion_page_lists_logbook_activities(): void
+    {
+        $student = StudentProfile::factory()->active()->create();
+        Logbook::factory()
+            ->for($student, 'student')
+            ->withActivities([
+                ['activity' => 'Kegiatan pertama', 'result' => 'Hasil pertama'],
+                ['activity' => 'Kegiatan kedua', 'result' => 'Hasil kedua'],
+            ])
+            ->create(['date' => '2026-06-10']);
+
+        $this->actingAs($student->user)
+            ->get('/siswa/penyelesaian')
+            ->assertOk()
+            ->assertSee('Kegiatan pertama')
+            ->assertSee('Kegiatan kedua')
+            ->assertSee('Hasil kedua');
     }
 
     public function test_logbook_page_redirects_to_the_attendance_logbook_tab(): void

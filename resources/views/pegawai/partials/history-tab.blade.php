@@ -419,7 +419,7 @@
                                 <tr>
                                     <th class="px-4 py-2.5">Tanggal</th>
                                     <th class="px-4 py-2.5">Aktivitas / Pekerjaan</th>
-                                    <th class="px-4 py-2.5">Kendala</th>
+                                    <th class="px-4 py-2.5">Hasil / Output</th>
                                     <th class="px-4 py-2.5 text-center">Status</th>
                                 </tr>
                             </thead>
@@ -734,16 +734,50 @@
             student.logbooks.forEach(lb => {
                 const tr = document.createElement('tr');
                 tr.className = 'hover:bg-gray-50/70 transition align-top';
-                tr.innerHTML = `
-                    <td class="px-4 py-2.5 font-medium text-gray-900 whitespace-nowrap">${lb.tanggal}</td>
-                    <td class="px-4 py-2.5 text-gray-800 max-w-xs break-words">${lb.activity || '-'}</td>
-                    <td class="px-4 py-2.5 text-gray-500 max-w-xs break-words">${lb.obstacle || '-'}</td>
-                    <td class="px-4 py-2.5 text-center whitespace-nowrap">
-                        <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${lb.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : (lb.status === 'rejected' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800')}">
-                            ${lb.status === 'approved' ? 'Disetujui' : (lb.status === 'rejected' ? 'Ditolak' : 'Menunggu')}
-                        </span>
-                    </td>
-                `;
+
+                const dateTd = document.createElement('td');
+                dateTd.className = 'px-4 py-2.5 font-medium text-gray-900 whitespace-nowrap';
+                dateTd.textContent = lb.tanggal;
+                tr.appendChild(dateTd);
+
+                const activities = Array.isArray(lb.activities) ? lb.activities : [];
+
+                const activityTd = document.createElement('td');
+                activityTd.className = 'px-4 py-2.5 text-gray-800 max-w-xs break-words';
+                if (activities.length === 0) {
+                    activityTd.textContent = '-';
+                } else {
+                    activities.forEach((item, index) => {
+                        const line = document.createElement('div');
+                        line.className = index === 0 ? '' : 'mt-1';
+                        line.textContent = `${index + 1}. ${item.activity || '-'}`;
+                        activityTd.appendChild(line);
+                    });
+                }
+                tr.appendChild(activityTd);
+
+                const resultTd = document.createElement('td');
+                resultTd.className = 'px-4 py-2.5 text-gray-500 max-w-xs break-words';
+                if (activities.length === 0) {
+                    resultTd.textContent = '-';
+                } else {
+                    activities.forEach((item, index) => {
+                        const line = document.createElement('div');
+                        line.className = index === 0 ? '' : 'mt-1';
+                        line.textContent = `${index + 1}. ${item.result || '-'}`;
+                        resultTd.appendChild(line);
+                    });
+                }
+                tr.appendChild(resultTd);
+
+                const statusTd = document.createElement('td');
+                statusTd.className = 'px-4 py-2.5 text-center whitespace-nowrap';
+                const badge = document.createElement('span');
+                badge.className = `inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${lb.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : (lb.status === 'rejected' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800')}`;
+                badge.textContent = lb.status === 'approved' ? 'Disetujui' : (lb.status === 'rejected' ? 'Ditolak' : 'Menunggu');
+                statusTd.appendChild(badge);
+                tr.appendChild(statusTd);
+
                 tbody.appendChild(tr);
             });
         }

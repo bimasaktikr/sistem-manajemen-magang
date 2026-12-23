@@ -8,6 +8,7 @@ use App\Models\StudentProfile;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 class LogbookController extends Controller
@@ -43,8 +44,8 @@ class LogbookController extends Controller
 
         $availableDates = collect([$yesterday, $todayDate])
             ->filter(function (Carbon $date) use ($startDate, $endDate) {
-                return (!$startDate || $date->gte($startDate))
-                    && (!$endDate || $date->lte($endDate));
+                return (! $startDate || $date->gte($startDate))
+                    && (! $endDate || $date->lte($endDate));
             })
             ->values();
 
@@ -66,6 +67,7 @@ class LogbookController extends Controller
             : $availableDates->last();
 
         $entries = $student->logbooks()
+            ->with('activities')
             ->whereIn('date', $availableDates->map(fn (Carbon $date) => $date->toDateString())->all())
             ->get()
             ->keyBy(fn (Logbook $logbook) => $logbook->date->toDateString());
@@ -78,13 +80,14 @@ class LogbookController extends Controller
                 'date' => $date,
                 'logbook' => $logbook,
                 'canEdit' => Logbook::isDateEditable($date, $today)
-                    && (!$logbook || $logbook->isEditableByStudent($today)),
+                    && (! $logbook || $logbook->isEditableByStudent($today)),
             ]];
         });
 
         $selectedPanel = $panels->get($selectedDate->toDateString());
 
         $logbooks = $student->logbooks()
+            ->with('activities')
             ->orderByDesc('date')
             ->limit(60)
             ->get();
@@ -119,7 +122,7 @@ class LogbookController extends Controller
         ]);
 
         $user = $request->user() ?? Auth::user();
-        if (!$user || !$user->studentProfile) {
+        if (! $user || ! $user->studentProfile) {
             return response()->json([]);
         }
         $student = $user->studentProfile;
@@ -154,7 +157,7 @@ class LogbookController extends Controller
         ]);
 
         $user = $request->user() ?? Auth::user();
-        if (!$user || !$user->studentProfile) {
+        if (! $user || ! $user->studentProfile) {
             return response()->json(['error' => 'Profil peserta magang tidak ditemukan.'], 404);
         }
         $student = $user->studentProfile;
@@ -166,27 +169,27 @@ class LogbookController extends Controller
         $startDate = $student->start_date ? Carbon::parse($student->start_date)->startOfDay() : null;
         $endDate = $student->end_date ? Carbon::parse($student->end_date)->endOfDay() : null;
 
-        $isWithinPeriod = (!$startDate || $targetDate->gte($startDate)) && (!$endDate || $targetDate->lte($endDate));
+        $isWithinPeriod = (! $startDate || $targetDate->gte($startDate)) && (! $endDate || $targetDate->lte($endDate));
         $isFuture = $targetDate->gt($today);
         $isDateEditable = Logbook::isDateEditable($targetDate, $today);
 
-        $logbook = Logbook::with('reviewer')
+        $logbook = Logbook::with(['reviewer', 'activities'])
             ->where('student_id', $student->id)
             ->whereDate('date', $targetDateStr)
             ->first();
 
         $exists = (bool) $logbook;
         $isApproved = $logbook ? $logbook->isApproved() : false;
-        $canEdit = $isWithinPeriod && !$isFuture && $isDateEditable && !$isApproved;
+        $canEdit = $isWithinPeriod && ! $isFuture && $isDateEditable && ! $isApproved;
 
         $lockReason = null;
-        if (!$isWithinPeriod) {
+        if (! $isWithinPeriod) {
             $lockReason = 'Tanggal ini berada di luar periode masa magang Anda.';
         } elseif ($isFuture) {
             $lockReason = 'Logbook untuk tanggal mendatang belum dapat diisi.';
         } elseif ($isApproved) {
             $lockReason = 'Logbook sudah disetujui dan tidak dapat diubah lagi.';
-        } elseif (!$isDateEditable) {
+        } elseif (! $isDateEditable) {
             $lockReason = 'Batas pengisian logbook (H+1) telah terlewat. Logbook tanggal ini sudah terkunci permanen.';
         }
 
@@ -203,14 +206,18 @@ class LogbookController extends Controller
             'lock_reason' => $lockReason,
             'logbook' => $logbook ? [
                 'id' => $logbook->id,
-                'activity' => $logbook->activity,
-                'result' => $logbook->result,
+                'activities' => $logbook->activities->map(fn ($item) => [
+                    'id' => $item->id,
+                    'activity' => $item->activity,
+                    'result' => $item->result,
+                    'sort_order' => $item->sort_order,
+                ])->values(),
                 'status' => $logbook->status,
                 'status_label' => $logbook->status_label,
                 'status_badge' => $logbook->status_badge,
                 'review_note' => $logbook->review_note,
                 'reviewed_by' => $logbook->reviewer?->username ?? '',
-                'reviewed_at' => $logbook->reviewed_at ? $logbook->reviewed_at->locale('id')->translatedFormat('d M Y, H:i') . ' WIB' : null,
+                'reviewed_at' => $logbook->reviewed_at ? $logbook->reviewed_at->locale('id')->translatedFormat('d M Y, H:i').' WIB' : null,
             ] : null,
         ]);
     }
@@ -226,25 +233,30 @@ class LogbookController extends Controller
         $logbookReviewEnabled = \App\Models\Setting::where('key', 'logbook_review_enabled')->value('value');
         $logbookReviewEnabled = $logbookReviewEnabled === null || $logbookReviewEnabled === '1' || $logbookReviewEnabled === 'true';
 
-        if (!$student) {
-            LogHelper::fail($request, 'Simpan Logbook Gagal', 'Profil siswa tidak ditemukan untuk akun ' . $user->username);
+        if (! $student) {
+            LogHelper::fail($request, 'Simpan Logbook Gagal', 'Profil siswa tidak ditemukan untuk akun '.$user->username);
             if ($request->ajax() || $request->wantsJson()) {
                 return response()->json(['success' => false, 'message' => 'Profil peserta magang tidak ditemukan.'], 404);
             }
+
             return back()->with('error', 'Profil peserta magang tidak ditemukan.');
         }
 
         $validator = Validator::make($request->all(), [
             'date' => 'required|date_format:Y-m-d',
-            'activity' => 'required|string|min:3|max:2000',
-            'result' => 'nullable|string|max:2000',
+            'activities' => 'required|array|min:1',
+            'activities.*.activity' => 'required|string|min:3|max:2000',
+            'activities.*.result' => 'nullable|string|max:2000',
         ], [
             'date.required' => 'Tanggal logbook wajib dipilih.',
             'date.date_format' => 'Format tanggal logbook tidak valid.',
-            'activity.required' => 'Uraian kegiatan wajib diisi.',
-            'activity.min' => 'Uraian kegiatan terlalu pendek, minimal 3 karakter.',
-            'activity.max' => 'Uraian kegiatan maksimal 2000 karakter.',
-            'result.max' => 'Hasil / output maksimal 2000 karakter.',
+            'activities.required' => 'Minimal satu kegiatan logbook wajib diisi.',
+            'activities.array' => 'Format daftar kegiatan tidak valid.',
+            'activities.min' => 'Minimal satu kegiatan logbook wajib diisi.',
+            'activities.*.activity.required' => 'Uraian kegiatan wajib diisi.',
+            'activities.*.activity.min' => 'Uraian kegiatan terlalu pendek, minimal 3 karakter.',
+            'activities.*.activity.max' => 'Uraian kegiatan maksimal 2000 karakter.',
+            'activities.*.result.max' => 'Hasil / output maksimal 2000 karakter.',
         ]);
 
         if ($validator->fails()) {
@@ -256,6 +268,7 @@ class LogbookController extends Controller
                     'errors' => $validator->errors(),
                 ], 422);
             }
+
             return back()->withErrors($validator)->withInput();
         }
 
@@ -268,16 +281,18 @@ class LogbookController extends Controller
             if ($request->ajax() || $request->wantsJson()) {
                 return response()->json(['success' => false, 'message' => $msg], 422);
             }
+
             return back()->with('error', $msg);
         }
 
-        if (!Logbook::isDateEditable($date)) {
+        if (! Logbook::isDateEditable($date)) {
             $batas = $date->copy()->addDay()->locale('id')->translatedFormat('d F Y');
             $msg = "Logbook tanggal {$dateLabel} sudah terkunci. Batas pengisian adalah H+1 (paling lambat {$batas}).";
             LogHelper::fail($request, 'Simpan Logbook Gagal (Terkunci)', $msg);
             if ($request->ajax() || $request->wantsJson()) {
                 return response()->json(['success' => false, 'message' => $msg], 422);
             }
+
             return back()->with('error', $msg);
         }
 
@@ -290,6 +305,7 @@ class LogbookController extends Controller
             if ($request->ajax() || $request->wantsJson()) {
                 return response()->json(['success' => false, 'message' => $msg], 422);
             }
+
             return back()->with('error', $msg);
         }
 
@@ -303,25 +319,47 @@ class LogbookController extends Controller
             if ($request->ajax() || $request->wantsJson()) {
                 return response()->json(['success' => false, 'message' => $msg], 422);
             }
+
             return back()->with('error', $msg);
         }
 
-        $logbook = $student->logbooks()->updateOrCreate(
-            ['date' => $date->toDateString()],
-            [
-                'activity' => trim($request->activity),
-                'result' => $request->filled('result') ? trim($request->result) : null,
-                'status' => $logbookReviewEnabled ? Logbook::STATUS_PENDING : Logbook::STATUS_APPROVED,
-                'review_note' => null,
-                'reviewed_by' => null,
-                'reviewed_at' => $logbookReviewEnabled ? null : now(),
-            ]
-        );
+        $logbook = DB::transaction(function () use ($student, $date, $request, $logbookReviewEnabled) {
+            $logbook = $student->logbooks()->updateOrCreate(
+                ['date' => $date->toDateString()],
+                [
+                    'status' => $logbookReviewEnabled ? Logbook::STATUS_PENDING : Logbook::STATUS_APPROVED,
+                    'review_note' => null,
+                    'reviewed_by' => null,
+                    'reviewed_at' => $logbookReviewEnabled ? null : now(),
+                ]
+            );
+
+            $logbook->activities()->delete();
+
+            $activities = collect($request->input('activities', []))
+                ->filter(fn ($item) => is_array($item))
+                ->values();
+
+            foreach ($activities as $index => $item) {
+                $activityText = trim((string) ($item['activity'] ?? ''));
+                $resultText = isset($item['result']) ? trim((string) $item['result']) : '';
+
+                $logbook->activities()->create([
+                    'activity' => $activityText,
+                    'result' => $resultText !== '' ? $resultText : null,
+                    'sort_order' => $index + 1,
+                ]);
+            }
+
+            return $logbook;
+        });
+
+        $logbook->load('activities');
 
         LogHelper::success(
             $request,
             $existing ? 'Perbarui Logbook Berhasil' : 'Simpan Logbook Berhasil',
-            "Siswa {$student->full_name} " . ($existing ? 'memperbarui' : 'mengisi') . " logbook tanggal {$dateLabel}."
+            "Siswa {$student->full_name} ".($existing ? 'memperbarui' : 'mengisi')." logbook tanggal {$dateLabel} dengan {$logbook->activities->count()} kegiatan."
         );
 
         $successMsg = $existing
@@ -335,8 +373,12 @@ class LogbookController extends Controller
                 'date' => $logbook->date->toDateString(),
                 'logbook' => [
                     'id' => $logbook->id,
-                    'activity' => $logbook->activity,
-                    'result' => $logbook->result,
+                    'activities' => $logbook->activities->map(fn ($item) => [
+                        'id' => $item->id,
+                        'activity' => $item->activity,
+                        'result' => $item->result,
+                        'sort_order' => $item->sort_order,
+                    ])->values(),
                     'status' => $logbook->status,
                     'status_label' => $logbook->status_label,
                     'status_badge' => $logbook->status_badge,
@@ -359,7 +401,7 @@ class LogbookController extends Controller
     public function exportMonthly(Request $request)
     {
         $user = $request->user() ?? Auth::user();
-        if (!$user || !$user->studentProfile) {
+        if (! $user || ! $user->studentProfile) {
             abort(404, 'Profil peserta magang tidak ditemukan.');
         }
 
@@ -372,6 +414,7 @@ class LogbookController extends Controller
     public function exportMonthlyForStudent(Request $request, $id)
     {
         $student = StudentProfile::findOrFail($id);
+
         return $this->renderMonthlyExportView($student, $request);
     }
 
@@ -392,7 +435,8 @@ class LogbookController extends Controller
         $startDate = $monthStart->toDateString();
         $endDate = $monthEnd->toDateString();
 
-        $existingLogs = Logbook::where('student_id', $student->id)
+        $existingLogs = Logbook::with('activities')
+            ->where('student_id', $student->id)
             ->whereBetween('date', [$startDate, $endDate])
             ->orderBy('date', 'asc')
             ->get()
@@ -407,6 +451,7 @@ class LogbookController extends Controller
             $dateStr = $d->toDateString();
             if ($existingLogs->has($dateStr)) {
                 $logbooks->push($existingLogs->get($dateStr));
+
                 continue;
             }
 
@@ -415,13 +460,12 @@ class LogbookController extends Controller
                 continue;
             }
 
-            $inPeriod = (!$internshipStart || $d->gte($internshipStart)) && (!$internshipEnd || $d->lte($internshipEnd));
+            $inPeriod = (! $internshipStart || $d->gte($internshipStart)) && (! $internshipEnd || $d->lte($internshipEnd));
             // Jika sudah melewati H-2 (batas H+1 terlewat), catat tanggalnya dalam keadaan kosong
             if ($inPeriod && $d->lte($cutoffH2)) {
                 $logbooks->push((object) [
                     'date' => $d->copy(),
-                    'activity' => '',
-                    'result' => '',
+                    'activities' => collect(),
                     'is_empty' => true,
                 ]);
             }
@@ -441,7 +485,7 @@ class LogbookController extends Controller
         $bulanNama = Carbon::createFromDate($tahun, $bulan, 1)->locale('id')->isoFormat('MMMM');
         $periodeMagang = '-';
         if ($student->start_date && $student->end_date) {
-            $periodeMagang = Carbon::parse($student->start_date)->locale('id')->isoFormat('D MMM Y') . ' s.d. ' . Carbon::parse($student->end_date)->locale('id')->isoFormat('D MMM Y');
+            $periodeMagang = Carbon::parse($student->start_date)->locale('id')->isoFormat('D MMM Y').' s.d. '.Carbon::parse($student->end_date)->locale('id')->isoFormat('D MMM Y');
         }
 
         return view('siswa.logbook-export', [

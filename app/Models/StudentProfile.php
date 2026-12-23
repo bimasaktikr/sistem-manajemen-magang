@@ -97,6 +97,16 @@ class StudentProfile extends Model
         return $this->hasMany(Logbook::class, 'student_id');
     }
 
+    public function hasLogbookActivityOn($date): bool
+    {
+        $dateStr = \Carbon\Carbon::parse($date)->toDateString();
+
+        return $this->logbooks()
+            ->whereDate('date', $dateStr)
+            ->whereHas('activities')
+            ->exists();
+    }
+
     public function certificate(): \Illuminate\Database\Eloquent\Relations\HasOne
     {
         return $this->hasOne(Certificate::class, 'student_id');

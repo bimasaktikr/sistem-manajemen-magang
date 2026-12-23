@@ -85,6 +85,7 @@
                         Daftar</a>
                     <a href="#divisi"
                         class="hover:text-bps-900 transition underline-offset-8 hover:underline">Divisi</a>
+                    <a href="#qa" class="hover:text-bps-900 transition underline-offset-8 hover:underline">Q&amp;A</a>
                     <a href="#testimoni" class="hover:text-bps-900 transition underline-offset-8 hover:underline">Kesan
                         Magang</a>
                 </nav>
@@ -118,6 +119,7 @@
                 <a href="#keunggulan" onclick="toggleMobileMenu()">Mengapa BPS?</a>
                 <a href="#alur" onclick="toggleMobileMenu()">Cara Daftar</a>
                 <a href="#divisi" onclick="toggleMobileMenu()">Pilihan Divisi</a>
+                <a href="#qa" onclick="toggleMobileMenu()">Q&amp;A</a>
             </nav>
             <div class="pt-6 border-t border-slate-100">
                 <a href="{{ route('register') }}"
@@ -334,6 +336,67 @@
                         <p class="text-sm font-medium text-slate-300">Belum ada divisi aktif yang dibuka saat ini.</p>
                     </div>
                 @endforelse
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= Q&A SECTION ================= -->
+    <section id="qa" class="py-20 sm:py-24 bg-slate-50 border-b border-slate-200/70">
+        <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="text-center max-w-2xl mx-auto mb-12 space-y-3">
+                <h2 class="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
+                    Q&A
+                </h2>
+                <p class="text-sm sm:text-base text-slate-600 font-medium">
+                    Jawaban singkat seputar pendaftaran, kuota divisi, dan pelaksanaan magang di BPS Kota Malang.
+                </p>
+            </div>
+
+            @php
+                $qaItems = [
+                    [
+                        'q' => 'Apakah pendaftaran magang bisa dilakukan secara berkelompok?',
+                        'a' => 'Ya. Kamu bisa mendaftar mandiri maupun berkelompok dalam satu pengajuan. Pastikan setiap rekan sudah membuat akun dan melengkapi profil, lalu tambahkan akun rekan melalui username atau email saat menentukan periode magang selama sisa kuota divisi mencukupi.',
+                    ],
+                    [
+                        'q' => 'Berkas apa saja yang perlu disiapkan sebelum mendaftar?',
+                        'a' => 'Setelah registrasi akun, lengkapi biodata (asal kampus/sekolah, jurusan, nomor WhatsApp) lalu unggah CV, surat pengantar dari kampus atau sekolah, serta portofolio (opsional) melalui halaman profil pendaftaran.',
+                    ],
+                    [
+                        'q' => 'Apa saja kegiatan wajib peserta selama masa magang?',
+                        'a' => 'Peserta magang aktif melakukan presensi harian (masuk dan pulang di kantor BPS Kota Malang), mengisi logbook kegiatan harian, dan mengunggah berkas progres bulanan untuk ditinjau pembimbing.',
+                    ],
+                    [
+                        'q' => 'Apakah magang di BPS Kota Malang berbayar atau mendapatkan uang saku?',
+                        'a' => 'Program magang di BPS Kota Malang tidak dipungut biaya dan tidak disertai uang saku (unpaid). Peserta akan mendapatkan pengalaman kerja langsung bersama tim statistik, bimbingan dari pegawai divisi, serta sertifikat resmi dari BPS Kota Malang setelah menyelesaikan program.',
+                    ],
+                ];
+            @endphp
+
+            <div x-data="{ open: 0 }" class="space-y-3">
+                @foreach($qaItems as $idx => $item)
+                    <div class="rounded-2xl bg-white border border-slate-200/80 overflow-hidden transition duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                        :class="open === {{ $idx }} ? 'border-bps-200 shadow-sm' : ''">
+                        <button type="button"
+                            @click="open = open === {{ $idx }} ? null : {{ $idx }}"
+                            :aria-expanded="open === {{ $idx }}"
+                            aria-controls="qa-panel-{{ $idx }}"
+                            class="cursor-pointer w-full px-5 sm:px-6 py-4 sm:py-5 text-left flex items-center justify-between gap-4 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-bps-600">
+                            <span class="text-sm sm:text-base font-bold text-slate-900 leading-snug">
+                                {{ $item['q'] }}
+                            </span>
+                            <span class="shrink-0 w-8 h-8 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center transition-transform duration-300"
+                                :class="open === {{ $idx }} ? 'rotate-180 bg-bps-50 text-bps-700' : ''"
+                                aria-hidden="true">
+                                <i class="fa-solid fa-chevron-down text-xs"></i>
+                            </span>
+                        </button>
+                        <div id="qa-panel-{{ $idx }}" x-show="open === {{ $idx }}" x-cloak
+                            class="px-5 sm:px-6 pb-5 pt-0 text-sm text-slate-600 leading-relaxed border-t border-slate-100">
+                            <p class="pt-4">{{ $item['a'] }}</p>
+                        </div>
+                    </div>
+                @endforeach
             </div>
         </div>
     </section>

@@ -232,15 +232,22 @@
                                 @if($isVirtual)
                                     <span class="text-gray-400 italic text-xs">{{ $logbook->activity }}</span>
                                 @else
-                                    <div class="text-gray-800 leading-snug max-w-xs">
-                                        {{ \Illuminate\Support\Str::limit($logbook->activity, 120) }}
+                                    <div class="space-y-1.5 max-w-xs">
+                                        @forelse($logbook->activities as $item)
+                                            <div class="text-gray-800 leading-snug">
+                                                <span class="font-semibold text-gray-400 text-[10px] mr-1">{{ $loop->iteration }}.</span>
+                                                {{ \Illuminate\Support\Str::limit($item->activity, 120) }}
+                                                @if ($item->result)
+                                                    <div class="text-[10px] text-gray-400 mt-0.5 pl-4 truncate">
+                                                        <i class="fa-solid fa-arrow-turn-up text-[8px] mr-0.5"></i>
+                                                        {{ \Illuminate\Support\Str::limit($item->result, 80) }}
+                                                    </div>
+                                                @endif
+                                            </div>
+                                        @empty
+                                            <span class="text-gray-400 italic text-xs">-</span>
+                                        @endforelse
                                     </div>
-                                    @if ($logbook->result)
-                                        <div class="text-[10px] text-gray-400 mt-1 max-w-xs truncate">
-                                            <i class="fa-solid fa-arrow-turn-up text-[8px] mr-0.5"></i>
-                                            {{ \Illuminate\Support\Str::limit($logbook->result, 80) }}
-                                        </div>
-                                    @endif
                                     @if ($logbook->isRejected() && $logbook->review_note)
                                         <div class="text-[10px] text-rose-500 mt-1 max-w-xs truncate">
                                             <i class="fa-solid fa-circle-exclamation text-[8px] mr-0.5"></i>
@@ -331,17 +338,8 @@
             </div>
 
             <div>
-                <span class="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-1">Uraian Kegiatan</span>
-                <div class="p-3 bg-white border border-gray-200 rounded-xl">
-                    <p id="reviewActivity" class="text-xs text-gray-800 whitespace-pre-line leading-relaxed">-</p>
-                </div>
-            </div>
-
-            <div id="reviewResultWrap">
-                <span class="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-1">Hasil / Output</span>
-                <div class="p-3 bg-gray-50 border border-gray-100 rounded-xl">
-                    <p id="reviewResult" class="text-xs text-gray-700 whitespace-pre-line leading-relaxed">-</p>
-                </div>
+                <span class="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-1">Daftar Kegiatan</span>
+                <div id="reviewActivities" class="space-y-2"></div>
             </div>
 
             <div id="reviewNoteWrap" class="hidden p-3 bg-rose-50 border border-rose-200 rounded-xl text-[11px] text-rose-800 space-y-1">
@@ -913,15 +911,59 @@
         document.getElementById('reviewDate').textContent = data.date;
         document.getElementById('reviewDivision').textContent = data.division && data.division !== '-' ? data.division : 'Tanpa divisi';
 
-        document.getElementById('reviewActivity').textContent = data.activity || '-';
+        const activitiesContainer = document.getElementById('reviewActivities');
+        activitiesContainer.innerHTML = '';
+        const activities = Array.isArray(data.activities) ? data.activities : [];
 
-        const resultWrap = document.getElementById('reviewResultWrap');
-        if (data.result) {
-            resultWrap.classList.remove('hidden');
-            document.getElementById('reviewResult').textContent = data.result;
+        if (activities.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'p-3 bg-white border border-gray-200 rounded-xl text-xs text-gray-400 italic';
+            empty.textContent = '-';
+            activitiesContainer.appendChild(empty);
         } else {
-            resultWrap.classList.add('hidden');
-            document.getElementById('reviewResult').textContent = '';
+            activities.forEach((item, index) => {
+                const card = document.createElement('div');
+                card.className = 'p-3 bg-white border border-gray-200 rounded-xl space-y-2';
+
+                const header = document.createElement('div');
+                header.className = 'flex items-center gap-2';
+
+                const number = document.createElement('span');
+                number.className = 'w-5 h-5 rounded-full bg-gray-900 text-white text-[10px] font-bold flex items-center justify-center shrink-0';
+                number.textContent = String(index + 1);
+
+                const title = document.createElement('span');
+                title.className = 'text-[10px] font-bold uppercase tracking-wider text-gray-400';
+                title.textContent = 'Kegiatan';
+
+                header.appendChild(number);
+                header.appendChild(title);
+                card.appendChild(header);
+
+                const activity = document.createElement('p');
+                activity.className = 'text-xs text-gray-800 whitespace-pre-line leading-relaxed';
+                activity.textContent = item.activity || '-';
+                card.appendChild(activity);
+
+                if (item.result) {
+                    const resultBox = document.createElement('div');
+                    resultBox.className = 'p-2.5 bg-gray-50 border border-gray-100 rounded-lg';
+
+                    const resultLabel = document.createElement('span');
+                    resultLabel.className = 'text-[9px] font-bold uppercase tracking-wider text-gray-400 block mb-1';
+                    resultLabel.textContent = 'Hasil / Output';
+
+                    const resultText = document.createElement('p');
+                    resultText.className = 'text-xs text-gray-700 whitespace-pre-line leading-relaxed';
+                    resultText.textContent = item.result;
+
+                    resultBox.appendChild(resultLabel);
+                    resultBox.appendChild(resultText);
+                    card.appendChild(resultBox);
+                }
+
+                activitiesContainer.appendChild(card);
+            });
         }
 
         const noteWrap = document.getElementById('reviewNoteWrap');

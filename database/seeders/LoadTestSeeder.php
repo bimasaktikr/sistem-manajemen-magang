@@ -113,7 +113,8 @@ class LoadTestSeeder extends Seeder
         $this->line('Totals: users='.DB::table('users')->count()
             .', student_profiles='.DB::table('student_profiles')->count()
             .', attendances='.DB::table('attendances')->count()
-            .', logbooks='.DB::table('logbooks')->count());
+            .', logbooks='.DB::table('logbooks')->count()
+            .', logbook_activities='.DB::table('logbook_activities')->count());
     }
 
     private function envInt(string $key, int $default): int
@@ -532,8 +533,6 @@ class LoadTestSeeder extends Seeder
                         $logbookRows[] = [
                             'student_id' => $profileId,
                             'date' => $date,
-                            'activity' => "Load test activity for profile {$profileId} on {$date}: verified survey data and updated the daily recap.",
-                            'result' => "Load test output for profile {$profileId} on {$date}.",
                             'status' => $status,
                             'review_note' => $reviewNote,
                             'reviewed_by' => $reviewed ? $reviewerId : null,
@@ -551,6 +550,36 @@ class LoadTestSeeder extends Seeder
 
             foreach (array_chunk($logbookRows, 500) as $chunk) {
                 DB::table('logbooks')->insertOrIgnore($chunk);
+            }
+
+            $profileIds = collect($profileChunk)->pluck('id')->map(fn ($id) => (int) $id)->all();
+            if (! empty($profileIds) && ! empty($workdays)) {
+                $logbookEntries = DB::table('logbooks')
+                    ->whereIn('student_id', $profileIds)
+                    ->whereIn('date', $workdays)
+                    ->whereNotExists(function ($query) {
+                        $query->select(DB::raw(1))
+                            ->from('logbook_activities')
+                            ->whereColumn('logbook_activities.logbook_id', 'logbooks.id');
+                    })
+                    ->get(['id', 'student_id', 'date']);
+
+                $activityRows = [];
+                foreach ($logbookEntries as $logbook) {
+                    $date = substr((string) $logbook->date, 0, 10);
+                    $activityRows[] = [
+                        'logbook_id' => $logbook->id,
+                        'activity' => "Load test activity for profile {$logbook->student_id} on {$date}: verified survey data and updated the daily recap.",
+                        'result' => "Load test output for profile {$logbook->student_id} on {$date}.",
+                        'sort_order' => 1,
+                        'created_at' => $date.' 16:45:00',
+                        'updated_at' => $now,
+                    ];
+                }
+
+                foreach (array_chunk($activityRows, 500) as $chunk) {
+                    DB::table('logbook_activities')->insert($chunk);
+                }
             }
         }
     }

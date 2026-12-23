@@ -248,7 +248,7 @@
                             <tr>
                                 <th scope="col" class="px-5 py-3">Tanggal</th>
                                 <th scope="col" class="px-5 py-3">Kegiatan / Aktivitas</th>
-                                <th scope="col" class="px-5 py-3">Kendala / Hambatan</th>
+                                <th scope="col" class="px-5 py-3">Hasil / Output</th>
                                 <th scope="col" class="px-5 py-3 text-center">Status</th>
                             </tr>
                         </thead>
@@ -259,10 +259,22 @@
                                         {{ \Carbon\Carbon::parse($lb->date)->translatedFormat('l, d F Y') }}
                                     </td>
                                     <td class="px-5 py-3.5 text-gray-800 leading-relaxed max-w-md break-words">
-                                        {{ $lb->activity ?: '-' }}
+                                        @forelse($lb->activities as $item)
+                                            <div class="{{ $loop->first ? '' : 'mt-1.5' }}">
+                                                <span class="font-semibold text-gray-400 mr-1">{{ $loop->iteration }}.</span>{{ $item->activity ?: '-' }}
+                                            </div>
+                                        @empty
+                                            -
+                                        @endforelse
                                     </td>
                                     <td class="px-5 py-3.5 text-gray-500 max-w-xs break-words">
-                                        {{ $lb->obstacle ?: '-' }}
+                                        @forelse($lb->activities as $item)
+                                            <div class="{{ $loop->first ? '' : 'mt-1.5' }}">
+                                                <span class="font-semibold text-gray-400 mr-1">{{ $loop->iteration }}.</span>{{ $item->result ?: '-' }}
+                                            </div>
+                                        @empty
+                                            -
+                                        @endforelse
                                     </td>
                                     <td class="px-5 py-3.5 text-center whitespace-nowrap">
                                         <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold {{ $lb->status_badge ?? 'bg-gray-100 text-gray-600' }}">

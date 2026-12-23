@@ -2,21 +2,22 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\LogHelper;
+use App\Models\Attendance;
+use App\Models\Building;
+use App\Models\LeaveType;
+use App\Models\Setting;
+use App\Models\StudentProfile;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
-use App\Models\Attendance;
-use App\Helpers\LogHelper;
-use App\Models\Setting;
-use Carbon\Carbon;
-use App\Models\LeaveType;
-use App\Models\StudentProfile;
-use App\Models\Building;
 use Illuminate\Validation\ValidationException;
 
 class StudentController extends Controller
 {
     private const MAX_FOTO_BYTES = 200 * 1024;
+
     private const MAX_FOTO_DIMENSION = 1280;
 
     /**
@@ -26,7 +27,7 @@ class StudentController extends Controller
     public function showFotoAbsensi(string $path)
     {
         if (
-            !preg_match(
+            ! preg_match(
                 '#^\d{4}-\d{2}/[a-zA-Z0-9._-]+\.(?:jpe?g|png|webp)$#i',
                 $path,
             )
@@ -40,7 +41,7 @@ class StudentController extends Controller
         abort_unless($disk->exists($storagePath), 404);
 
         return $disk->response($storagePath, null, [
-            "Cache-Control" => "public, max-age=31536000, immutable",
+            'Cache-Control' => 'public, max-age=31536000, immutable',
         ]);
     }
 
@@ -53,13 +54,13 @@ class StudentController extends Controller
         $studentProfile = $user->studentProfile;
 
         // Auto-create student profile if it doesn't exist
-        if (!$studentProfile) {
+        if (! $studentProfile) {
             $defaultBuilding = Building::first();
             $studentProfile = StudentProfile::create([
-                "user_id" => $user->id,
-                "full_name" => $user->username,
-                "institution" => "Belum Diatur",
-                "building_id" => $defaultBuilding ? $defaultBuilding->id : 1,
+                'user_id' => $user->id,
+                'full_name' => $user->username,
+                'institution' => 'Belum Diatur',
+                'building_id' => $defaultBuilding ? $defaultBuilding->id : 1,
             ]);
         }
 
@@ -79,6 +80,7 @@ class StudentController extends Controller
         // Jika status pengunduran diri atau pemberhentian telah diproses, kembalikan ke riwayat
         if ($application && in_array($application->status, ['resigned', 'terminated'])) {
             $user->update(['role' => 'calon_peserta']);
+
             return redirect()->route('pendaftaran.index', ['tab' => 'history']);
         }
 
@@ -87,15 +89,15 @@ class StudentController extends Controller
             $startDate &&
             Carbon::today()->lt(Carbon::parse($startDate)->startOfDay())
         ) {
-            $tglMulai = Carbon::parse($startDate)->translatedFormat("d F Y");
+            $tglMulai = Carbon::parse($startDate)->translatedFormat('d F Y');
             $hariMenuju = Carbon::today()->diffInDays(
                 Carbon::parse($startDate)->startOfDay(),
             );
 
             return redirect()
-                ->route("pendaftaran.index", ["tab" => "status"])
+                ->route('pendaftaran.index', ['tab' => 'status'])
                 ->with(
-                    "info",
+                    'info',
                     "Pengajuan magang Anda telah disetujui! Namun periode magang Anda baru akan dimulai pada {$tglMulai} ({$hariMenuju} hari lagi). Halaman absensi akan aktif otomatis saat periode magang Anda dimulai.",
                 );
         }
@@ -107,23 +109,24 @@ class StudentController extends Controller
         ) {
             $hasCertificate = \App\Models\Certificate::where('user_id', $user->id)->exists();
             if ($hasCertificate) {
-                $user->update(["role" => "calon_peserta"]);
-                return redirect()->route("pendaftaran.index", ["tab" => "history"]);
+                $user->update(['role' => 'calon_peserta']);
+
+                return redirect()->route('pendaftaran.index', ['tab' => 'history']);
             }
 
-            return redirect()->route("siswa.penyelesaian");
+            return redirect()->route('siswa.penyelesaian');
         }
 
         $today = now()->toDateString();
         $jamTelat =
-            Setting::where("key", "jam_telat")->value("value") ?? "08:16:00";
+            Setting::where('key', 'jam_telat')->value('value') ?? '08:16:00';
         $leaveTypes = LeaveType::all();
         $jenisIzin = $leaveTypes;
 
         $todayAttendance = $studentProfile
             ->attendances()
-            ->where("date", ">=", $today)
-            ->where("date", "<", now()->addDay()->toDateString())
+            ->where('date', '>=', $today)
+            ->where('date', '<', now()->addDay()->toDateString())
             ->first();
         $this->setAbsensiPhotoUrls($todayAttendance);
 
@@ -135,53 +138,54 @@ class StudentController extends Controller
         // Data tab logbook disiapkan di halaman yang sama agar siswa tidak
         // perlu berpindah halaman saat mengisi logbook harian.
         $logbookReviewEnabled = \App\Models\Setting::where(
-            "key",
-            "logbook_review_enabled",
-        )->value("value");
+            'key',
+            'logbook_review_enabled',
+        )->value('value');
         $logbookReviewEnabled =
             $logbookReviewEnabled === null ||
-            $logbookReviewEnabled === "1" ||
-            $logbookReviewEnabled === "true";
+            $logbookReviewEnabled === '1' ||
+            $logbookReviewEnabled === 'true';
 
         $logbookData = app(LogbookController::class)->buildPageData(
             $studentProfile,
-            request()->query("date"),
+            request()->query('date'),
         );
 
-        $requestedTab = request()->query("tab");
+        $requestedTab = request()->query('tab');
         $initialTab = in_array(
             $requestedTab,
-            ["absen", "riwayat", "logbook", "progres"],
+            ['absen', 'riwayat', 'logbook', 'progres'],
             true,
         )
             ? $requestedTab
-            : "absen";
+            : 'absen';
 
         $progressData = app(\App\Http\Controllers\StudentProgressController::class)->buildProgressListForStudent($studentProfile);
 
         return view(
-            "siswa.absen",
+            'siswa.absen',
             array_merge(
                 [
-                    "nama" => $studentProfile->full_name,
-                    "siswaProfile" => $siswaProfile,
-                    "absensi" => $absensi,
-                    "gedung" => $gedung,
-                    "serverTime" => now()->getTimestamp(),
-                    "jamTelat" => $jamTelat,
-                    "jenisIzin" => $jenisIzin,
-                    "isWfhToday" => $isWfhToday,
-                    "wfhStartDate" => $studentProfile->wfh_start_date
-                        ? $studentProfile->wfh_start_date->format("Y-m-d")
+                    'nama' => $studentProfile->full_name,
+                    'siswaProfile' => $siswaProfile,
+                    'absensi' => $absensi,
+                    'gedung' => $gedung,
+                    'serverTime' => now()->getTimestamp(),
+                    'jamTelat' => $jamTelat,
+                    'jenisIzin' => $jenisIzin,
+                    'isWfhToday' => $isWfhToday,
+                    'hasLogbookToday' => $studentProfile->hasLogbookActivityOn($today),
+                    'wfhStartDate' => $studentProfile->wfh_start_date
+                        ? $studentProfile->wfh_start_date->format('Y-m-d')
                         : null,
-                    "wfhEndDate" => $studentProfile->wfh_end_date
-                        ? $studentProfile->wfh_end_date->format("Y-m-d")
+                    'wfhEndDate' => $studentProfile->wfh_end_date
+                        ? $studentProfile->wfh_end_date->format('Y-m-d')
                         : null,
-                    "wfhNotes" => $studentProfile->wfh_notes,
-                    "initialTab" => $initialTab,
-                    "logbookReviewEnabled" => $logbookReviewEnabled,
-                    "progressData" => $progressData,
-                    "application" => $application,
+                    'wfhNotes' => $studentProfile->wfh_notes,
+                    'initialTab' => $initialTab,
+                    'logbookReviewEnabled' => $logbookReviewEnabled,
+                    'progressData' => $progressData,
+                    'application' => $application,
                 ],
                 $logbookData,
             ),
@@ -193,7 +197,7 @@ class StudentController extends Controller
         $user = Auth::user();
         $studentProfile = $user->studentProfile;
 
-        if (!$studentProfile) {
+        if (! $studentProfile) {
             return redirect()->route('pendaftaran.index');
         }
 
@@ -201,6 +205,7 @@ class StudentController extends Controller
         $hasCertificate = \App\Models\Certificate::where('user_id', $user->id)->exists();
         if ($hasCertificate) {
             $user->update(['role' => 'calon_peserta']);
+
             return redirect()->route('pendaftaran.index', ['tab' => 'history']);
         }
 
@@ -210,11 +215,12 @@ class StudentController extends Controller
 
         if ($application && in_array($application->status, ['resigned', 'terminated'])) {
             $user->update(['role' => 'calon_peserta']);
+
             return redirect()->route('pendaftaran.index', ['tab' => 'history']);
         }
 
         $progressData = app(\App\Http\Controllers\StudentProgressController::class)->buildProgressListForStudent($studentProfile);
-        $logbooks = $studentProfile->logbooks()->orderByDesc('date')->get();
+        $logbooks = $studentProfile->logbooks()->with('activities')->orderByDesc('date')->get();
 
         return view('siswa.penyelesaian', [
             'nama' => $studentProfile->full_name,
@@ -229,29 +235,28 @@ class StudentController extends Controller
     {
         $request->validate(
             [
-                "latitude" => "required|numeric",
-                "longitude" => "required|numeric",
-                "foto" => "required|string",
+                'latitude' => 'required|numeric',
+                'longitude' => 'required|numeric',
+                'foto' => 'required|string',
             ],
             [
-                "latitude.required" =>
-                    "Koordinat GPS wajib aktif untuk melakukan presensi masuk.",
-                "longitude.required" =>
-                    "Koordinat GPS wajib aktif untuk melakukan presensi masuk.",
-                "foto.required" => "Foto bukti presensi wajib diambil.",
+                'latitude.required' => 'Koordinat GPS wajib aktif untuk melakukan presensi masuk.',
+                'longitude.required' => 'Koordinat GPS wajib aktif untuk melakukan presensi masuk.',
+                'foto.required' => 'Foto bukti presensi wajib diambil.',
             ],
         );
 
         $user = Auth::user();
         $studentProfile = $user->studentProfile;
 
-        if (!$studentProfile) {
+        if (! $studentProfile) {
             LogHelper::fail(
                 $request,
-                "Absen Masuk Gagal",
-                "Profil siswa tidak ditemukan untuk akun " . $user->username,
+                'Absen Masuk Gagal',
+                'Profil siswa tidak ditemukan untuk akun '.$user->username,
             );
-            return back()->with("error", "Profil siswa tidak ditemukan.");
+
+            return back()->with('error', 'Profil siswa tidak ditemukan.');
         }
 
         $today = Carbon::today();
@@ -260,34 +265,37 @@ class StudentController extends Controller
 
         if ($startDate && $today->lt(Carbon::parse($startDate)->startOfDay())) {
             $msg =
-                "Periode magang Anda belum dimulai (Mulai: " .
-                Carbon::parse($startDate)->format("d/m/Y") .
-                ").";
-            LogHelper::fail($request, "Absen Masuk Gagal (Belum Mulai)", $msg);
-            return back()->with("error", $msg);
+                'Periode magang Anda belum dimulai (Mulai: '.
+                Carbon::parse($startDate)->format('d/m/Y').
+                ').';
+            LogHelper::fail($request, 'Absen Masuk Gagal (Belum Mulai)', $msg);
+
+            return back()->with('error', $msg);
         }
         if ($endDate && $today->gt(Carbon::parse($endDate)->endOfDay())) {
             $msg =
-                "Masa kegiatan magang Anda telah selesai pada " .
-                Carbon::parse($endDate)->format("d/m/Y") .
-                ".";
-            LogHelper::fail($request, "Absen Masuk Gagal (Selesai)", $msg);
-            return back()->with("error", $msg);
+                'Masa kegiatan magang Anda telah selesai pada '.
+                Carbon::parse($endDate)->format('d/m/Y').
+                '.';
+            LogHelper::fail($request, 'Absen Masuk Gagal (Selesai)', $msg);
+
+            return back()->with('error', $msg);
         }
 
-        $existingAttendance = Attendance::where("student_id", $studentProfile->id)
-            ->whereDate("date", $today->toDateString())
+        $existingAttendance = Attendance::where('student_id', $studentProfile->id)
+            ->whereDate('date', $today->toDateString())
             ->first();
         if ($existingAttendance) {
             $msg = $existingAttendance->is_permission
-                ? "Anda sudah mengajukan izin untuk hari ini. Presensi masuk tidak dapat dilakukan."
+                ? 'Anda sudah mengajukan izin untuk hari ini. Presensi masuk tidak dapat dilakukan.'
                 : "Anda sudah melakukan absen masuk hari ini pada pukul {$existingAttendance->check_in_time}.";
             LogHelper::fail(
                 $request,
-                "Absen Masuk Gagal (Sudah Presensi Hari Ini)",
+                'Absen Masuk Gagal (Sudah Presensi Hari Ini)',
                 "Siswa {$studentProfile->full_name} sudah memiliki data presensi/izin untuk tanggal {$today->toDateString()}.",
             );
-            return back()->with("error", $msg);
+
+            return back()->with('error', $msg);
         }
 
         $building = $studentProfile->building;
@@ -295,33 +303,35 @@ class StudentController extends Controller
         $lat = (float) $request->latitude;
         $long = (float) $request->longitude;
 
-        if (!$lat || !$long) {
+        if (! $lat || ! $long) {
             LogHelper::invalid(
                 $request,
-                "Absen Masuk (Salah Isi / GPS Mati)",
-                "Titik koordinat GPS tidak valid (lat/long kosong). Pastikan izin lokasi aktif.",
+                'Absen Masuk (Salah Isi / GPS Mati)',
+                'Titik koordinat GPS tidak valid (lat/long kosong). Pastikan izin lokasi aktif.',
             );
+
             return back()->with(
-                "error",
-                "Titik koordinat GPS tidak valid. Pastikan GPS perangkat Anda aktif.",
+                'error',
+                'Titik koordinat GPS tidak valid. Pastikan GPS perangkat Anda aktif.',
             );
         }
 
-        if (!$request->filled("foto")) {
+        if (! $request->filled('foto')) {
             LogHelper::invalid(
                 $request,
-                "Absen Masuk (Salah Isi)",
-                "Foto kamera tidak terdeteksi atau kosong.",
+                'Absen Masuk (Salah Isi)',
+                'Foto kamera tidak terdeteksi atau kosong.',
             );
+
             return back()->with(
-                "error",
-                "Foto kamera wajib diambil untuk melakukan presensi.",
+                'error',
+                'Foto kamera wajib diambil untuk melakukan presensi.',
             );
         }
 
         $imageData = $this->compressFoto($request->foto);
-        $monthFolder = now()->format("Y-m");
-        $filename = "absen_masuk_" . $user->id . "_" . time() . ".jpg";
+        $monthFolder = now()->format('Y-m');
+        $filename = 'absen_masuk_'.$user->id.'_'.time().'.jpg';
 
         Storage::disk(self::ABSENSI_PHOTO_DISK)->put(
             $this->absensiPhotoPath("{$monthFolder}/{$filename}"),
@@ -342,59 +352,60 @@ class StudentController extends Controller
         }
 
         $isWfhAllowed = $studentProfile->isWfhOn();
-        if (!$isWFO && !$isWfhAllowed) {
+        if (! $isWFO && ! $isWfhAllowed) {
             $jarakBulat = round($distance, 1);
             $msg = "Presensi masuk ditolak: Anda berada di luar radius gedung kantor BPS ({$jarakBulat} meter) dan tidak memiliki izin WFH untuk hari ini. Silakan melakukan presensi di lokasi kantor.";
             LogHelper::fail(
                 $request,
-                "Absen Masuk Ditolak (Luar Radius & Tanpa Izin WFH)",
+                'Absen Masuk Ditolak (Luar Radius & Tanpa Izin WFH)',
                 $msg,
             );
-            return back()->with("error", $msg);
+
+            return back()->with('error', $msg);
         }
 
         $jamTelat =
-            Setting::where("key", "jam_telat")->value("value") ?? "08:16:00";
+            Setting::where('key', 'jam_telat')->value('value') ?? '08:16:00';
 
         $now = Carbon::now();
-        $jamMasuk = $now->format("H:i:s");
+        $jamMasuk = $now->format('H:i:s');
         $isTelat = $jamMasuk > $jamTelat;
-        $statusKetepatan = $isTelat ? "Terlambat" : "Tepat Waktu";
+        $statusKetepatan = $isTelat ? 'Terlambat' : 'Tepat Waktu';
 
         Attendance::create([
-            "student_id" => $studentProfile->id,
-            "date" => $now->toDateString(),
-            "check_in_time" => $jamMasuk,
-            "check_in_photo" => $monthFolder . "/" . $filename,
-            "check_in_latitude" => $lat,
-            "check_in_longitude" => $long,
-            "work_type" => $isWFO,
-            "attendance_status" => true,
-            "punctuality_status" => $statusKetepatan,
-            "is_permission" => false,
-            "leave_type_id" => null,
-            "leave_description" => null,
-            "leave_file" => null,
+            'student_id' => $studentProfile->id,
+            'date' => $now->toDateString(),
+            'check_in_time' => $jamMasuk,
+            'check_in_photo' => $monthFolder.'/'.$filename,
+            'check_in_latitude' => $lat,
+            'check_in_longitude' => $long,
+            'work_type' => $isWFO,
+            'attendance_status' => true,
+            'punctuality_status' => $statusKetepatan,
+            'is_permission' => false,
+            'leave_type_id' => null,
+            'leave_description' => null,
+            'leave_file' => null,
         ]);
 
         $wfoStatus = $isWFO
-            ? "Hadir (WFO Dalam Gedung)"
-            : "Hadir (WFH Izin Pegawai)";
+            ? 'Hadir (WFO Dalam Gedung)'
+            : 'Hadir (WFH Izin Pegawai)';
         LogHelper::success(
             $request,
-            "Absen Masuk Berhasil",
-            "Siswa {$studentProfile->full_name} berhasil absen masuk pukul {$jamMasuk} ({$statusKetepatan}, {$wfoStatus}, jarak: " .
-                round($distance, 1) .
-                "m dari gedung).",
+            'Absen Masuk Berhasil',
+            "Siswa {$studentProfile->full_name} berhasil absen masuk pukul {$jamMasuk} ({$statusKetepatan}, {$wfoStatus}, jarak: ".
+                round($distance, 1).
+                'm dari gedung).',
         );
 
         return redirect()
-            ->route("siswa.absen.form")
+            ->route('siswa.absen.form')
             ->with(
-                "success",
-                "Absen masuk berhasil (" .
-                    ($isWFO ? "WFO - Hadir" : "WFH - Izin Pegawai") .
-                    ")!",
+                'success',
+                'Absen masuk berhasil ('.
+                    ($isWFO ? 'WFO - Hadir' : 'WFH - Izin Pegawai').
+                    ')!',
             );
     }
 
@@ -402,37 +413,36 @@ class StudentController extends Controller
     {
         $request->validate(
             [
-                "latitude" => "required|numeric",
-                "longitude" => "required|numeric",
-                "foto" => "required|string",
+                'latitude' => 'required|numeric',
+                'longitude' => 'required|numeric',
+                'foto' => 'required|string',
             ],
             [
-                "latitude.required" =>
-                    "Koordinat GPS wajib aktif untuk melakukan presensi pulang.",
-                "longitude.required" =>
-                    "Koordinat GPS wajib aktif untuk melakukan presensi pulang.",
-                "foto.required" => "Foto bukti presensi pulang wajib diambil.",
+                'latitude.required' => 'Koordinat GPS wajib aktif untuk melakukan presensi pulang.',
+                'longitude.required' => 'Koordinat GPS wajib aktif untuk melakukan presensi pulang.',
+                'foto.required' => 'Foto bukti presensi pulang wajib diambil.',
             ],
         );
 
         $user = Auth::user();
         $studentProfile = $user->studentProfile;
-        if (!$studentProfile) {
-            return back()->with("error", "Profil siswa tidak ditemukan.");
+        if (! $studentProfile) {
+            return back()->with('error', 'Profil siswa tidak ditemukan.');
         }
 
         $lat = (float) $request->latitude;
         $long = (float) $request->longitude;
 
-        if (!$lat || !$long) {
+        if (! $lat || ! $long) {
             LogHelper::invalid(
                 $request,
-                "Absen Keluar (Salah Isi / GPS Mati)",
-                "Titik koordinat GPS tidak valid (lat/long kosong). Pastikan GPS aktif.",
+                'Absen Keluar (Salah Isi / GPS Mati)',
+                'Titik koordinat GPS tidak valid (lat/long kosong). Pastikan GPS aktif.',
             );
+
             return back()->with(
-                "error",
-                "Titik koordinat GPS tidak valid. Pastikan GPS perangkat Anda aktif.",
+                'error',
+                'Titik koordinat GPS tidak valid. Pastikan GPS perangkat Anda aktif.',
             );
         }
 
@@ -441,22 +451,24 @@ class StudentController extends Controller
         $endDate = $studentProfile->end_date;
 
         if ($startDate && $today->lt(Carbon::parse($startDate)->startOfDay())) {
-            $msg = "Periode magang Anda belum dimulai.";
+            $msg = 'Periode magang Anda belum dimulai.';
             LogHelper::fail(
                 $request,
-                "Absen Keluar Gagal (Periode Belum Mulai)",
+                'Absen Keluar Gagal (Periode Belum Mulai)',
                 $msg,
             );
-            return back()->with("error", $msg);
+
+            return back()->with('error', $msg);
         }
         if ($endDate && $today->gt(Carbon::parse($endDate)->endOfDay())) {
-            $msg = "Masa kegiatan magang Anda telah selesai.";
+            $msg = 'Masa kegiatan magang Anda telah selesai.';
             LogHelper::fail(
                 $request,
-                "Absen Keluar Gagal (Masa Magang Selesai)",
+                'Absen Keluar Gagal (Masa Magang Selesai)',
                 $msg,
             );
-            return back()->with("error", $msg);
+
+            return back()->with('error', $msg);
         }
 
         $building = $studentProfile->building;
@@ -474,31 +486,45 @@ class StudentController extends Controller
         }
 
         $isWfhAllowed = $studentProfile->isWfhOn();
-        if (!$isWFO && !$isWfhAllowed) {
+        if (! $isWFO && ! $isWfhAllowed) {
             $jarakBulat = round($distance, 1);
             $msg = "Presensi pulang ditolak: Anda berada di luar radius gedung kantor BPS ({$jarakBulat} meter) dan tidak memiliki izin WFH untuk hari ini. Silakan melakukan presensi di lokasi kantor.";
             LogHelper::fail(
                 $request,
-                "Absen Keluar Ditolak (Luar Radius & Tanpa Izin WFH)",
+                'Absen Keluar Ditolak (Luar Radius & Tanpa Izin WFH)',
                 $msg,
             );
-            return back()->with("error", $msg);
+
+            return back()->with('error', $msg);
         }
 
         $todayStr = now()->toDateString();
 
-        $attendance = Attendance::where("student_id", $studentProfile->id)
-            ->where("date", $todayStr)
+        $attendance = Attendance::where('student_id', $studentProfile->id)
+            ->where('date', $todayStr)
             ->first();
 
         if (
             $attendance &&
             $attendance->check_in_time &&
-            !$attendance->check_out_time
+            ! $attendance->check_out_time
         ) {
+            if (! $studentProfile->hasLogbookActivityOn($todayStr)) {
+                $msg = 'Presensi pulang ditolak: Anda wajib mengisi logbook hari ini dengan minimal 1 kegiatan sebelum absen pulang.';
+                LogHelper::fail(
+                    $request,
+                    'Absen Keluar Gagal (Logbook Belum Diisi)',
+                    $msg,
+                );
+
+                return redirect()
+                    ->route('siswa.absen.form', ['tab' => 'logbook', 'date' => $todayStr])
+                    ->with('error', $msg);
+            }
+
             $imageData = $this->compressFoto($request->foto);
-            $monthFolder = now()->format("Y-m");
-            $filename = "absen_keluar_" . $user->id . "_" . time() . ".jpg";
+            $monthFolder = now()->format('Y-m');
+            $filename = 'absen_keluar_'.$user->id.'_'.time().'.jpg';
 
             Storage::disk(self::ABSENSI_PHOTO_DISK)->put(
                 $this->absensiPhotoPath("{$monthFolder}/{$filename}"),
@@ -507,36 +533,36 @@ class StudentController extends Controller
 
             $jamPulang = now()->toTimeString();
             $attendance->update([
-                "check_out_time" => $jamPulang,
-                "check_out_photo" => $monthFolder . "/" . $filename,
+                'check_out_time' => $jamPulang,
+                'check_out_photo' => $monthFolder.'/'.$filename,
             ]);
 
             LogHelper::success(
                 $request,
-                "Absen Keluar Berhasil",
+                'Absen Keluar Berhasil',
                 "Siswa {$studentProfile->full_name} berhasil absen keluar pada pukul {$jamPulang}.",
             );
 
             return redirect()
-                ->route("siswa.absen.form")
-                ->with("success", "Absen keluar berhasil!");
+                ->route('siswa.absen.form')
+                ->with('success', 'Absen keluar berhasil!');
         }
 
-        $gagalReason = !$attendance
+        $gagalReason = ! $attendance
             ? "Siswa belum melakukan absen masuk hari ini ({$todayStr})."
             : ($attendance->check_out_time
                 ? "Siswa sudah pernah absen keluar hari ini pada pukul {$attendance->check_out_time}."
-                : "Data presensi tidak memenuhi syarat absen keluar.");
+                : 'Data presensi tidak memenuhi syarat absen keluar.');
 
         LogHelper::fail(
             $request,
-            "Absen Keluar Gagal",
+            'Absen Keluar Gagal',
             "Percobaan absen keluar ditolak: {$gagalReason}",
         );
 
         return redirect()
-            ->route("siswa.absen.form")
-            ->with("error", "Anda belum bisa melakukan absen keluar saat ini.");
+            ->route('siswa.absen.form')
+            ->with('error', 'Anda belum bisa melakukan absen keluar saat ini.');
     }
 
     private function getDistance($lat1, $lon1, $lat2, $lon2)
@@ -552,24 +578,24 @@ class StudentController extends Controller
                 sin($dLon / 2) *
                 sin($dLon / 2);
         $c = 2 * atan2(sqrt($a), sqrt(1 - $a));
+
         return $earthRadius * $c;
     }
 
     private function compressFoto(string $fotoBase64): string
     {
         if (
-            !function_exists("imagecreatefromstring") ||
-            !function_exists("imagejpeg")
+            ! function_exists('imagecreatefromstring') ||
+            ! function_exists('imagejpeg')
         ) {
             throw ValidationException::withMessages([
-                "foto" =>
-                    "Server belum mendukung kompresi foto (ekstensi PHP GD belum aktif).",
+                'foto' => 'Server belum mendukung kompresi foto (ekstensi PHP GD belum aktif).',
             ]);
         }
 
         $encodedImage = preg_replace(
-            "#^data:image/[a-zA-Z0-9.+-]+;base64,#i",
-            "",
+            '#^data:image/[a-zA-Z0-9.+-]+;base64,#i',
+            '',
             $fotoBase64,
         );
         $imageData = base64_decode($encodedImage, true);
@@ -578,7 +604,7 @@ class StudentController extends Controller
 
         if ($sourceImage === false) {
             throw ValidationException::withMessages([
-                "foto" => "Data foto tidak valid. Silakan ambil foto kembali.",
+                'foto' => 'Data foto tidak valid. Silakan ambil foto kembali.',
             ]);
         }
 
@@ -605,6 +631,7 @@ class StudentController extends Controller
                     strlen($compressed) <= self::MAX_FOTO_BYTES
                 ) {
                     imagedestroy($workingImage);
+
                     return $compressed;
                 }
             }
@@ -623,8 +650,7 @@ class StudentController extends Controller
         imagedestroy($workingImage);
 
         throw ValidationException::withMessages([
-            "foto" =>
-                "Foto tidak dapat dikompres hingga 200 KB. Silakan ambil foto kembali.",
+            'foto' => 'Foto tidak dapat dikompres hingga 200 KB. Silakan ambil foto kembali.',
         ]);
     }
 
@@ -653,14 +679,14 @@ class StudentController extends Controller
     public function getRiwayat(Request $request)
     {
         $request->validate([
-            "bulan" => "required|integer|between:1,12",
-            "tahun" => "required|integer",
+            'bulan' => 'required|integer|between:1,12',
+            'tahun' => 'required|integer',
         ]);
 
         $user = Auth::user();
         $studentProfile = $user->studentProfile;
 
-        if (!$studentProfile) {
+        if (! $studentProfile) {
             return response()->json([]);
         }
 
@@ -671,10 +697,10 @@ class StudentController extends Controller
             ->endOfMonth()
             ->toDateString();
 
-        $riwayat = Attendance::with("leaveType")
-            ->where("student_id", $studentProfile->id)
-            ->whereBetween("date", [$startDate, $endDate])
-            ->orderBy("date", "asc")
+        $riwayat = Attendance::with('leaveType')
+            ->where('student_id', $studentProfile->id)
+            ->whereBetween('date', [$startDate, $endDate])
+            ->orderBy('date', 'asc')
             ->get();
 
         foreach ($riwayat as $item) {
@@ -689,39 +715,39 @@ class StudentController extends Controller
         $validator = \Illuminate\Support\Facades\Validator::make(
             $request->all(),
             [
-                "jenis_izin_id" => "required|exists:leave_types,id",
-                "keperluan" => "nullable|string|max:500",
-                "file_izin" => "nullable|file|mimes:pdf,jpg,png|max:2048",
+                'jenis_izin_id' => 'required|exists:leave_types,id',
+                'keperluan' => 'nullable|string|max:500',
+                'file_izin' => 'nullable|file|mimes:pdf,jpg,png|max:2048',
             ],
             [
-                "jenis_izin_id.required" => "Jenis izin wajib dipilih.",
-                "jenis_izin_id.exists" =>
-                    "Jenis izin yang dipilih tidak valid.",
-                "file_izin.mimes" =>
-                    "Format file surat izin harus berupa PDF, JPG, atau PNG.",
-                "file_izin.max" => "Ukuran file surat izin maksimal 2MB.",
+                'jenis_izin_id.required' => 'Jenis izin wajib dipilih.',
+                'jenis_izin_id.exists' => 'Jenis izin yang dipilih tidak valid.',
+                'file_izin.mimes' => 'Format file surat izin harus berupa PDF, JPG, atau PNG.',
+                'file_izin.max' => 'Ukuran file surat izin maksimal 2MB.',
             ],
         );
 
         if ($validator->fails()) {
             LogHelper::invalid(
                 $request,
-                "Pengajuan Izin (Salah Isi)",
+                'Pengajuan Izin (Salah Isi)',
                 $validator->errors(),
             );
+
             return back()->withErrors($validator)->withInput();
         }
 
         $user = Auth::user();
         $student = $user->studentProfile;
 
-        if (!$student) {
+        if (! $student) {
             LogHelper::fail(
                 $request,
-                "Pengajuan Izin Gagal",
-                "Profil siswa tidak ditemukan untuk akun " . $user->username,
+                'Pengajuan Izin Gagal',
+                'Profil siswa tidak ditemukan untuk akun '.$user->username,
             );
-            return back()->with("error", "Profil siswa tidak ditemukan.");
+
+            return back()->with('error', 'Profil siswa tidak ditemukan.');
         }
 
         $today = Carbon::today();
@@ -729,71 +755,74 @@ class StudentController extends Controller
         $endDate = $student->end_date;
 
         if ($startDate && $today->lt(Carbon::parse($startDate)->startOfDay())) {
-            $msg = "Periode magang Anda belum dimulai.";
+            $msg = 'Periode magang Anda belum dimulai.';
             LogHelper::fail(
                 $request,
-                "Pengajuan Izin Gagal (Periode Belum Mulai)",
+                'Pengajuan Izin Gagal (Periode Belum Mulai)',
                 $msg,
             );
-            return back()->with("error", $msg);
+
+            return back()->with('error', $msg);
         }
         if ($endDate && $today->gt(Carbon::parse($endDate)->endOfDay())) {
-            $msg = "Masa kegiatan magang Anda telah selesai.";
+            $msg = 'Masa kegiatan magang Anda telah selesai.';
             LogHelper::fail(
                 $request,
-                "Pengajuan Izin Gagal (Masa Magang Selesai)",
+                'Pengajuan Izin Gagal (Masa Magang Selesai)',
                 $msg,
             );
-            return back()->with("error", $msg);
+
+            return back()->with('error', $msg);
         }
 
-        $todayAttendance = Attendance::where("student_id", $student->id)
-            ->whereDate("date", now()->toDateString())
+        $todayAttendance = Attendance::where('student_id', $student->id)
+            ->whereDate('date', now()->toDateString())
             ->first();
 
         if ($todayAttendance?->check_in_time) {
             $msg =
-                "Izin tidak dapat diajukan karena Anda sudah absen masuk hari ini.";
+                'Izin tidak dapat diajukan karena Anda sudah absen masuk hari ini.';
             LogHelper::fail(
                 $request,
-                "Pengajuan Izin Ditolak",
+                'Pengajuan Izin Ditolak',
                 "Siswa {$student->full_name} sudah absen masuk pada jam {$todayAttendance->check_in_time}.",
             );
-            return back()->with("error", $msg);
+
+            return back()->with('error', $msg);
         }
 
         $path = null;
-        if ($request->hasFile("file_izin")) {
-            $path = $request->file("file_izin")->store("izin_berkas", "public");
+        if ($request->hasFile('file_izin')) {
+            $path = $request->file('file_izin')->store('izin_berkas', 'public');
         }
 
         Attendance::updateOrCreate(
-            ["student_id" => $student->id, "date" => now()->toDateString()],
+            ['student_id' => $student->id, 'date' => now()->toDateString()],
             [
-                "attendance_status" => false,
-                "is_permission" => true,
-                "leave_type_id" => $request->jenis_izin_id,
-                "leave_description" => $request->keperluan,
-                "leave_file" => $path,
+                'attendance_status' => false,
+                'is_permission' => true,
+                'leave_type_id' => $request->jenis_izin_id,
+                'leave_description' => $request->keperluan,
+                'leave_file' => $path,
             ],
         );
 
         $leaveType = LeaveType::find($request->jenis_izin_id);
         $leaveName = $leaveType
             ? $leaveType->name
-            : "ID: " . $request->jenis_izin_id;
+            : 'ID: '.$request->jenis_izin_id;
 
         LogHelper::success(
             $request,
-            "Pengajuan Izin Siswa Berhasil",
-            'Siswa "' .
-                $student->full_name .
-                '" mengajukan izin (' .
-                $leaveName .
-                ") dengan keperluan: " .
-                ($request->keperluan ?: "-"),
+            'Pengajuan Izin Siswa Berhasil',
+            'Siswa "'.
+                $student->full_name.
+                '" mengajukan izin ('.
+                $leaveName.
+                ') dengan keperluan: '.
+                ($request->keperluan ?: '-'),
         );
 
-        return back()->with("success", "Izin berhasil dikirim");
+        return back()->with('success', 'Izin berhasil dikirim');
     }
 }

@@ -580,11 +580,40 @@
                             </div>
                         </div>
 
+                        <!-- Bulk Action Bar Pendaftaran -->
+                        <div id="bulkPendaftaranBar" class="hidden px-5 py-3 bg-gray-900 text-white flex flex-wrap items-center justify-between gap-3 text-xs">
+                            <div class="flex items-center gap-2 font-semibold">
+                                <i class="fa-solid fa-square-check text-emerald-400" aria-hidden="true"></i>
+                                <span><strong id="bulkSelectedCount">0</strong> pendaftaran dipilih</span>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button type="button" id="btnBulkApprovePendaftaran" onclick="submitBulkApprovePendaftaran(false)"
+                                    class="cursor-pointer px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition inline-flex items-center gap-1.5">
+                                    <i class="fa-solid fa-check text-[10px]" aria-hidden="true"></i>
+                                    <span>ACC Terpilih</span>
+                                </button>
+                                <button type="button" onclick="openBulkRejectModal()"
+                                    class="cursor-pointer px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold transition inline-flex items-center gap-1.5">
+                                    <i class="fa-solid fa-xmark text-[10px]" aria-hidden="true"></i>
+                                    <span>Tolak Terpilih</span>
+                                </button>
+                                <button type="button" onclick="clearBulkPendaftaranSelection()"
+                                    class="cursor-pointer px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-gray-200 font-medium transition">
+                                    Batal
+                                </button>
+                            </div>
+                        </div>
+
                         <!-- Table Content -->
                         <div class="overflow-x-auto">
                             <table class="w-full text-xs text-left text-gray-600 responsive-table">
                                 <thead class="text-[11px] text-gray-400 uppercase bg-[#fafafa] font-semibold border-b border-gray-100">
                                     <tr>
+                                        <th scope="col" class="px-4 py-3.5 w-10 text-center">
+                                            <input type="checkbox" id="selectAllPendaftaran" onclick="toggleSelectAllPendaftaran(this)"
+                                                aria-label="Pilih semua pendaftaran yang tampil"
+                                                class="cursor-pointer w-4 h-4 rounded border-gray-300 text-gray-900">
+                                        </th>
                                         <th scope="col" class="px-6 py-3.5">Calon Peserta / Kelompok</th>
                                         <th scope="col" class="px-6 py-3.5">Periode Magang</th>
                                         <th scope="col" class="px-6 py-3.5 text-center">Jumlah</th>
@@ -595,6 +624,15 @@
                                 <tbody class="divide-y divide-gray-100">
                                     @forelse ($pendaftarans as $p)
                                     <tr class="hover:bg-gray-50/70 transition-colors row-pendaftaran search-row" data-status="{{ $p->status }}">
+                                        <td data-label="Pilih" class="px-4 py-4 text-center">
+                                            @if(in_array($p->status, ['pending', 'rescheduled']))
+                                                <input type="checkbox" value="{{ $p->id }}" onchange="updateBulkPendaftaranBar()"
+                                                    aria-label="Pilih pendaftaran {{ $p->id }}"
+                                                    class="bulk-pendaftaran-cb cursor-pointer w-4 h-4 rounded border-gray-300 text-gray-900">
+                                            @else
+                                                <span class="text-gray-300 text-[10px]" aria-hidden="true">-</span>
+                                            @endif
+                                        </td>
                                         <td data-label="Pendaftar" class="px-6 py-4">
                                             <div class="flex items-center gap-3">
                                                 <div class="w-9 h-9 rounded-lg {{ $p->tipe === 'kelompok' ? 'bg-purple-50 text-purple-600 border border-purple-100' : 'bg-blue-50 text-blue-600 border border-blue-100' }} font-bold flex items-center justify-center text-xs shrink-0">
@@ -1234,7 +1272,7 @@
                                     </tr>
                                     @empty
                                     <tr>
-                                        <td colspan="5" class="px-6 py-12 text-center text-gray-400">
+                                        <td colspan="6" class="px-6 py-12 text-center text-gray-400">
                                             Belum ada siswa magang aktif di divisi penugasan ini.
                                         </td>
                                     </tr>
@@ -1519,6 +1557,47 @@
         </div>
     </div>
 
+    <!-- ================= MODAL: TOLAK PENDAFTARAN MASSAL ================= -->
+    <div id="bulkPendaftaranRejectModal" class="modal hidden fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 z-50" role="dialog" aria-modal="true" aria-labelledby="bulkRejectModalTitle">
+        <div class="modal-content-box card p-6 shadow-xl w-full max-w-md bg-white">
+            <div class="flex items-center justify-between pb-4 mb-4 border-b border-gray-100">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center font-bold" aria-hidden="true">
+                        <i class="fa-solid fa-xmark"></i>
+                    </div>
+                    <div>
+                        <h3 id="bulkRejectModalTitle" class="text-sm font-bold text-gray-900">Tolak Pendaftaran Terpilih</h3>
+                        <p class="text-xs text-gray-500"><span id="bulkRejectCountLabel">0</span> pendaftar akan menerima alasan yang sama</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeModal('bulkPendaftaranRejectModal')" aria-label="Tutup dialog"
+                    class="cursor-pointer w-7 h-7 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-black flex items-center justify-center">
+                    <i class="fa-solid fa-xmark text-sm" aria-hidden="true"></i>
+                </button>
+            </div>
+
+            <form id="formBulkRejectPendaftaran" data-no-ajax="true" onsubmit="submitBulkRejectPendaftaran(event)" class="space-y-4">
+                <div id="bulkRejectErrorBox" class="hidden p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-medium"></div>
+                <div>
+                    <label for="bulkRejectCatatan" class="block text-xs font-semibold text-gray-700 mb-1.5">Alasan Penolakan (Dikirim ke Semua Peserta Terpilih)</label>
+                    <textarea id="bulkRejectCatatan" name="catatan_admin" rows="3" required minlength="3" maxlength="500"
+                        placeholder="Tuliskan alasan penolakan yang akan diterima seluruh peserta terpilih..."
+                        class="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg focus:outline-none focus:border-gray-900"></textarea>
+                </div>
+                <div class="flex justify-end gap-2 pt-3 border-t border-gray-100">
+                    <button type="button" onclick="closeModal('bulkPendaftaranRejectModal')"
+                        class="cursor-pointer px-3.5 py-2 rounded-lg border border-gray-200 text-gray-600 text-xs font-medium hover:bg-gray-50 transition">
+                        Batal
+                    </button>
+                    <button type="submit" id="btnConfirmBulkReject"
+                        class="cursor-pointer px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-medium text-xs shadow-xs transition">
+                        Konfirmasi Tolak Semua
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- ================= MODAL: TOLAK PENGUNDURAN DIRI (PEGAWAI/ADMIN) ================= -->
     <div id="rejectResignationModal" class="modal hidden fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 z-50">
         <div class="modal-content-box card p-6 shadow-xl w-full max-w-md bg-white">
@@ -1780,33 +1859,33 @@
 
     <!-- ================= MODAL: KONFIRMASI APPROVAL DENGAN CEK KUOTA & OVER-QUOTA ================= -->
     <div id="confirmApproveModal" class="modal hidden fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-        <div class="modal-content-box card p-6 shadow-xl w-full max-w-md bg-white">
-            <div class="flex items-center justify-between pb-3.5 mb-3.5 border-b border-gray-100">
-                <div class="flex items-center gap-2.5">
-                    <div id="approveModalIcon" class="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+        <div class="modal-content-box card p-7 shadow-xl w-full max-w-xl bg-white">
+            <div class="flex items-center justify-between pb-4 mb-5 border-b border-gray-100">
+                <div class="flex items-center gap-3.5">
+                    <div id="approveModalIcon" class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-lg shrink-0">
                         <i class="fa-solid fa-user-check"></i>
                     </div>
                     <div>
-                        <h3 id="approveModalTitle" class="text-sm font-bold text-gray-900">Konfirmasi Persetujuan</h3>
-                        <p id="approveModalSub" class="text-xs text-gray-400">Pendaftaran Magang</p>
+                        <h3 id="approveModalTitle" class="text-lg font-bold text-gray-900">Konfirmasi Persetujuan</h3>
+                        <p id="approveModalSub" class="text-sm text-gray-500">Pendaftaran Magang</p>
                     </div>
                 </div>
-                <button type="button" onclick="closeModal('confirmApproveModal')" class="w-7 h-7 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-black flex items-center justify-center">
-                    <i class="fa-solid fa-xmark text-sm"></i>
+                <button type="button" onclick="closeModal('confirmApproveModal')" class="w-9 h-9 rounded-xl hover:bg-gray-100 text-gray-400 hover:text-black flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark text-base"></i>
                 </button>
             </div>
 
-            <form id="formConfirmApprove" method="POST" class="space-y-3.5">
+            <form id="formConfirmApprove" method="POST" class="space-y-4">
                 @csrf
-                <div class="modal-error-box {{ (isset($activePegawaiModal) && $activePegawaiModal === 'confirmApproveModal' && ($errors->any() || session('error'))) ? '' : 'hidden' }} p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-medium flex items-start gap-2.5">
-                    <i class="fa-solid fa-circle-exclamation text-rose-600 mt-0.5 shrink-0 text-sm"></i>
+                <div class="modal-error-box {{ (isset($activePegawaiModal) && $activePegawaiModal === 'confirmApproveModal' && ($errors->any() || session('error'))) ? '' : 'hidden' }} p-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-sm font-medium flex items-start gap-3">
+                    <i class="fa-solid fa-circle-exclamation text-rose-600 mt-0.5 shrink-0 text-base"></i>
                     <div class="space-y-1">
                         <div class="font-bold">Harap perbaiki kesalahan berikut:</div>
                         @if(isset($activePegawaiModal) && $activePegawaiModal === 'confirmApproveModal' && session('error'))
-                            <p class="text-[11px] text-rose-700">{{ session('error') }}</p>
+                            <p class="text-sm text-rose-700">{{ session('error') }}</p>
                         @endif
                         @if(isset($activePegawaiModal) && $activePegawaiModal === 'confirmApproveModal' && $errors->any())
-                            <ul class="list-disc list-inside space-y-0.5 text-[11px] text-rose-700">
+                            <ul class="list-disc list-inside space-y-1 text-sm text-rose-700">
                                 @foreach($errors->all() as $err)
                                     <li>{{ $err }}</li>
                                 @endforeach
@@ -1816,38 +1895,38 @@
                 </div>
                 <input type="hidden" name="force_over_quota" id="approveInputForceOverQuota" value="0">
 
-                <div class="p-3 bg-gray-50 border border-gray-200 rounded-xl space-y-1.5 text-xs">
-                    <div class="flex justify-between">
-                        <span class="text-gray-500">Pemohon / Kelompok:</span>
-                        <strong id="approveInfoNama" class="text-gray-900">-</strong>
+                <div class="p-4 bg-gray-50 border border-gray-200 rounded-xl space-y-2.5 text-sm">
+                    <div class="flex justify-between gap-4">
+                        <span class="text-gray-500 shrink-0">Pemohon / Kelompok:</span>
+                        <strong id="approveInfoNama" class="text-gray-900 text-right">-</strong>
                     </div>
-                    <div class="flex justify-between">
-                        <span class="text-gray-500">Divisi Penempatan:</span>
-                        <strong id="approveInfoDivisi" class="text-gray-900">-</strong>
+                    <div class="flex justify-between gap-4">
+                        <span class="text-gray-500 shrink-0">Divisi Penempatan:</span>
+                        <strong id="approveInfoDivisi" class="text-gray-900 text-right">-</strong>
                     </div>
-                    <div class="flex justify-between">
-                        <span class="text-gray-500">Jumlah Anggota:</span>
-                        <strong id="approveInfoAnggota" class="text-gray-900">-</strong>
+                    <div class="flex justify-between gap-4">
+                        <span class="text-gray-500 shrink-0">Jumlah Anggota:</span>
+                        <strong id="approveInfoAnggota" class="text-gray-900 text-right">-</strong>
                     </div>
-                    <div class="flex justify-between">
-                        <span class="text-gray-500">Periode Magang:</span>
-                        <strong id="approveInfoPeriode" class="text-gray-900">-</strong>
+                    <div class="flex justify-between gap-4">
+                        <span class="text-gray-500 shrink-0">Periode Magang:</span>
+                        <strong id="approveInfoPeriode" class="text-gray-900 text-right">-</strong>
                     </div>
                 </div>
 
                 <!-- Status Ketersediaan Kuota Box (Dinamis via JS) -->
-                <div id="approveQuotaStatusBox" class="p-3 rounded-xl text-xs space-y-1.5">
+                <div id="approveQuotaStatusBox" class="p-4 rounded-xl text-sm space-y-2">
                     <!-- Loading / Hasil Cek Kuota -->
                 </div>
 
-                <div class="flex justify-end gap-2 pt-3 border-t border-gray-100">
+                <div class="flex justify-end gap-2.5 pt-4 border-t border-gray-100">
                     <button type="button" onclick="closeModal('confirmApproveModal')"
-                        class="px-3.5 py-2 rounded-lg border border-gray-200 text-gray-600 text-xs font-medium hover:bg-gray-50 transition">
+                        class="px-5 py-2.5 rounded-xl border border-gray-200 text-gray-700 text-sm font-semibold hover:bg-gray-50 transition">
                         Batal
                     </button>
                     <button type="submit" id="btnApproveSubmit"
-                        class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-xs transition flex items-center gap-1.5">
-                        <i class="fa-solid fa-check text-xs"></i>
+                        class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-xs transition flex items-center gap-2">
+                        <i class="fa-solid fa-check text-sm"></i>
                         <span id="btnApproveSubmitText">Setujui Pendaftaran</span>
                     </button>
                 </div>
@@ -2656,8 +2735,173 @@
                     row.style.display = '';
                 } else {
                     row.style.display = 'none';
+                    const cb = row.querySelector('.bulk-pendaftaran-cb');
+                    if (cb) cb.checked = false;
                 }
             });
+            updateBulkPendaftaranBar();
+        }
+
+        // 5b. Bulk ACC / Tolak Pendaftaran
+        function isPendaftaranRowVisible(row) {
+            return row.style.display !== 'none' && !row.classList.contains('hidden');
+        }
+
+        function getSelectedPendaftaranIds() {
+            return Array.from(document.querySelectorAll('.row-pendaftaran'))
+                .filter(isPendaftaranRowVisible)
+                .map(row => row.querySelector('.bulk-pendaftaran-cb:checked'))
+                .filter(Boolean)
+                .map(cb => cb.value);
+        }
+
+        function updateBulkPendaftaranBar() {
+            const visibleCbs = Array.from(document.querySelectorAll('.row-pendaftaran'))
+                .filter(isPendaftaranRowVisible)
+                .map(row => row.querySelector('.bulk-pendaftaran-cb'))
+                .filter(Boolean);
+            const checkedIds = getSelectedPendaftaranIds();
+            const bar = document.getElementById('bulkPendaftaranBar');
+            const countEl = document.getElementById('bulkSelectedCount');
+            const selectAll = document.getElementById('selectAllPendaftaran');
+
+            if (countEl) countEl.textContent = checkedIds.length;
+            if (bar) bar.classList.toggle('hidden', checkedIds.length === 0);
+            if (selectAll) {
+                selectAll.checked = visibleCbs.length > 0 && checkedIds.length === visibleCbs.length;
+                selectAll.indeterminate = checkedIds.length > 0 && checkedIds.length < visibleCbs.length;
+            }
+        }
+
+        function toggleSelectAllPendaftaran(masterCb) {
+            Array.from(document.querySelectorAll('.row-pendaftaran'))
+                .filter(isPendaftaranRowVisible)
+                .forEach(row => {
+                    const cb = row.querySelector('.bulk-pendaftaran-cb');
+                    if (cb) cb.checked = masterCb.checked;
+                });
+            updateBulkPendaftaranBar();
+        }
+
+        function clearBulkPendaftaranSelection() {
+            document.querySelectorAll('.bulk-pendaftaran-cb').forEach(cb => { cb.checked = false; });
+            updateBulkPendaftaranBar();
+        }
+
+        async function submitBulkApprovePendaftaran(forceOverQuota = false) {
+            const ids = getSelectedPendaftaranIds();
+            if (ids.length === 0) return;
+
+            if (!forceOverQuota && !confirm(`Setujui (ACC) ${ids.length} pendaftaran magang terpilih?`)) {
+                return;
+            }
+
+            const btn = document.getElementById('btnBulkApprovePendaftaran');
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-[10px]"></i> <span>Memproses...</span>';
+            }
+
+            try {
+                const formData = new FormData();
+                formData.append('_token', '{{ csrf_token() }}');
+                ids.forEach(id => formData.append('ids[]', id));
+                if (forceOverQuota) formData.append('force_over_quota', '1');
+
+                const res = await fetch('{{ route("admin.pendaftaran.bulk_approve") }}', {
+                    method: 'POST',
+                    body: formData,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+                });
+                const data = await res.json().catch(() => ({}));
+
+                if (res.ok && data.success) {
+                    window.location.reload();
+                    return;
+                }
+
+                if (data.needs_over_quota_confirmation) {
+                    if (confirm((data.message || 'Kuota penuh.') + '\n\nTetap setujui dengan status Melebihi Kuota?')) {
+                        if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
+                        return submitBulkApprovePendaftaran(true);
+                    }
+                } else {
+                    alert(data.message || 'Gagal menyetujui pendaftaran terpilih.');
+                }
+            } catch (e) {
+                alert('Terjadi kesalahan jaringan saat memproses persetujuan massal.');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                }
+            }
+        }
+
+        function openBulkRejectModal() {
+            const ids = getSelectedPendaftaranIds();
+            if (ids.length === 0) return;
+            const countLabel = document.getElementById('bulkRejectCountLabel');
+            const errBox = document.getElementById('bulkRejectErrorBox');
+            const textarea = document.getElementById('bulkRejectCatatan');
+            if (countLabel) countLabel.textContent = ids.length;
+            if (errBox) { errBox.classList.add('hidden'); errBox.textContent = ''; }
+            if (textarea) textarea.value = '';
+            showModal('bulkPendaftaranRejectModal');
+        }
+
+        async function submitBulkRejectPendaftaran(e) {
+            e.preventDefault();
+            const ids = getSelectedPendaftaranIds();
+            const textarea = document.getElementById('bulkRejectCatatan');
+            const errBox = document.getElementById('bulkRejectErrorBox');
+            const btn = document.getElementById('btnConfirmBulkReject');
+            const reason = textarea ? textarea.value.trim() : '';
+
+            if (ids.length === 0) return;
+            if (reason.length < 3) {
+                if (errBox) {
+                    errBox.textContent = 'Alasan penolakan wajib diisi minimal 3 karakter.';
+                    errBox.classList.remove('hidden');
+                }
+                return;
+            }
+
+            const origText = btn ? btn.textContent : '';
+            if (btn) { btn.disabled = true; btn.textContent = 'Memproses...'; }
+            if (errBox) errBox.classList.add('hidden');
+
+            try {
+                const formData = new FormData();
+                formData.append('_token', '{{ csrf_token() }}');
+                formData.append('catatan_admin', reason);
+                ids.forEach(id => formData.append('ids[]', id));
+
+                const res = await fetch('{{ route("admin.pendaftaran.bulk_reject") }}', {
+                    method: 'POST',
+                    body: formData,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+                });
+                const data = await res.json().catch(() => ({}));
+
+                if (res.ok && data.success) {
+                    window.location.reload();
+                    return;
+                }
+
+                if (errBox) {
+                    errBox.textContent = data.message || 'Gagal menolak pendaftaran terpilih.';
+                    errBox.classList.remove('hidden');
+                }
+            } catch (err) {
+                if (errBox) {
+                    errBox.textContent = 'Terjadi kesalahan jaringan saat menolak pendaftaran.';
+                    errBox.classList.remove('hidden');
+                }
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = origText; }
+            }
         }
 
         let activeSelectedPendaftaran = null;
@@ -3213,8 +3457,8 @@
             const submitBtnText = document.getElementById('btnApproveSubmitText');
             const modalIcon = document.getElementById('approveModalIcon');
 
-            statusBox.className = 'p-3 rounded-xl text-xs space-y-1 bg-gray-50 border border-gray-200 text-gray-600';
-            statusBox.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin text-teal-600 mr-1.5"></i> Memeriksa ketersediaan kuota divisi...';
+            statusBox.className = 'p-4 rounded-xl text-sm space-y-1.5 bg-gray-50 border border-gray-200 text-gray-600';
+            statusBox.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin text-teal-600 mr-2"></i> Memeriksa ketersediaan kuota divisi...';
             inputForce.value = '0';
 
             showModal('confirmApproveModal');
@@ -3250,40 +3494,40 @@
                 const sisaKuota = (typeof raw.sisa_kuota_minimal !== 'undefined') ? raw.sisa_kuota_minimal : (ketersediaan.sisa_kuota_minimal ?? 0);
 
                 if (isTersedia) {
-                    statusBox.className = 'p-3 rounded-xl text-xs bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-1';
+                    statusBox.className = 'p-4 rounded-xl text-sm bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-2';
                     statusBox.innerHTML = `
-                        <div class="flex items-center gap-1.5 font-bold text-emerald-800">
-                            <i class="fa-solid fa-circle-check text-emerald-600 text-sm"></i>
+                        <div class="flex items-center gap-2 font-bold text-emerald-800 text-base">
+                            <i class="fa-solid fa-circle-check text-emerald-600 text-base"></i>
                             <span>Kuota Divisi Tersedia (Memenuhi Kapasitas)</span>
                         </div>
-                        <p class="text-[11px] text-emerald-700">Kapasitas resmi Divisi ${divisiNama} mencukupi untuk menerima ${totalAnggota} orang pada periode ini (Sisa minimal: ${sisaKuota} kursi).</p>
+                        <p class="text-sm text-emerald-700 leading-relaxed">Kapasitas resmi Divisi ${divisiNama} mencukupi untuk menerima ${totalAnggota} orang pada periode ini (Sisa minimal: ${sisaKuota} kursi).</p>
                     `;
                     inputForce.value = '0';
-                    modalIcon.className = 'w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold';
-                    submitBtn.className = 'px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-xs transition flex items-center gap-1.5';
+                    modalIcon.className = 'w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-lg shrink-0';
+                    submitBtn.className = 'px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-xs transition flex items-center gap-2';
                     submitBtnText.textContent = 'Setujui Pendaftaran';
                 } else {
-                    statusBox.className = 'p-3 rounded-xl text-xs bg-amber-50 border border-amber-300 text-amber-900 space-y-1.5';
+                    statusBox.className = 'p-4 rounded-xl text-sm bg-amber-50 border border-amber-300 text-amber-900 space-y-2';
                     statusBox.innerHTML = `
-                        <div class="flex items-center gap-1.5 font-bold text-amber-800">
-                            <i class="fa-solid fa-triangle-exclamation text-amber-600 text-sm"></i>
+                        <div class="flex items-center gap-2 font-bold text-amber-800 text-base">
+                            <i class="fa-solid fa-triangle-exclamation text-amber-600 text-base"></i>
                             <span>PERINGATAN: Kuota Divisi Melebihi Kapasitas!</span>
                         </div>
-                        <p class="text-[11px] text-amber-800 leading-relaxed">
+                        <p class="text-sm text-amber-800 leading-relaxed">
                             Kapasitas resmi Divisi <strong>${divisiNama}</strong> adalah <strong>${kuotaDivisi} orang</strong>, dan pada periode ini sisa kuota hanya <strong>${sisaKuota} orang</strong> (pendaftaran ini butuh <strong>${totalAnggota} orang</strong>).
                         </p>
-                        <div class="p-2 bg-amber-100/70 border border-amber-300/70 rounded-lg text-[11px] text-amber-900 font-semibold flex items-center gap-1.5">
-                            <i class="fa-solid fa-circle-info text-amber-700"></i>
+                        <div class="p-3 bg-amber-100/70 border border-amber-300/70 rounded-xl text-sm text-amber-900 font-semibold flex items-start gap-2">
+                            <i class="fa-solid fa-circle-info text-amber-700 mt-0.5 shrink-0"></i>
                             <span>Pendaftaran ini akan disetujui dengan status bertanda <u>Melebihi Kuota</u>. Kapasitas kuota divisi resmi tidak akan berubah.</span>
                         </div>
                     `;
                     inputForce.value = '1';
-                    modalIcon.className = 'w-9 h-9 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center font-bold';
-                    submitBtn.className = 'px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs shadow-xs transition flex items-center gap-1.5';
+                    modalIcon.className = 'w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold text-lg shrink-0';
+                    submitBtn.className = 'px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-sm shadow-xs transition flex items-center gap-2';
                     submitBtnText.textContent = 'Ya, Terima Melebihi Kuota';
                 }
             } catch (err) {
-                statusBox.className = 'p-3 rounded-xl text-xs bg-gray-50 border border-gray-200 text-gray-700';
+                statusBox.className = 'p-4 rounded-xl text-sm bg-gray-50 border border-gray-200 text-gray-700';
                 statusBox.innerHTML = `<span>Lanjutkan persetujuan pendaftaran ini.</span>`;
             }
         }
@@ -4164,6 +4408,11 @@
                 const detailModal = document.getElementById('detailAbsenModal');
                 if (detailModal && !detailModal.classList.contains('hidden')) {
                     closeModal('detailAbsenModal');
+                    return;
+                }
+                const openBulkReject = document.getElementById('bulkPendaftaranRejectModal');
+                if (openBulkReject && !openBulkReject.classList.contains('hidden')) {
+                    closeModal('bulkPendaftaranRejectModal');
                     return;
                 }
                 const openEdit = document.getElementById('pegawaiDivisiEditModal');
