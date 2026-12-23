@@ -363,12 +363,8 @@
                         'a' => 'Setelah registrasi akun, lengkapi biodata (asal kampus/sekolah, jurusan, nomor WhatsApp) lalu unggah CV, surat pengantar dari kampus atau sekolah, serta portofolio (opsional) melalui halaman profil pendaftaran.',
                     ],
                     [
-                        'q' => 'Bagaimana cara mengecek ketersediaan kuota divisi?',
-                        'a' => 'Di portal pendaftaran, pilih divisi tujuan dan isi tanggal mulai serta selesai magang. Sistem otomatis mengecek sisa kuota harian pada rentang tanggal tersebut. Jika tanggal pilihan penuh, pembimbing divisi juga dapat mengusulkan penyesuaian jadwal.',
-                    ],
-                    [
                         'q' => 'Apa saja kegiatan wajib peserta selama masa magang?',
-                        'a' => 'Peserta magang aktif melakukan presensi harian (masuk dan pulang di area kantor BPS Kota Malang atau mode WFH bila mendapat izin), mengisi logbook kegiatan harian, dan mengunggah berkas progres bulanan untuk ditinjau pembimbing.',
+                        'a' => 'Peserta magang aktif melakukan presensi harian (masuk dan pulang di kantor BPS Kota Malang), mengisi logbook kegiatan harian, dan mengunggah berkas progres bulanan untuk ditinjau pembimbing.',
                     ],
                     [
                         'q' => 'Apakah magang di BPS Kota Malang berbayar atau mendapatkan uang saku?',
