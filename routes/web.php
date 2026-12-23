@@ -68,6 +68,8 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
 // Seleksi & Persetujuan Pendaftaran Magang (Dapat dilakukan oleh Admin dan Pegawai Staff Divisi)
 Route::middleware(['auth', 'role:admin,pegawai'])->group(function () {
     Route::get('/divisi/{id}/quota-calendar', [AdminController::class, 'getQuotaCalendar'])->name('admin.divisi.quota_calendar');
+    Route::post('/pendaftaran/bulk-approve', [AdminController::class, 'bulkApprovePendaftaran'])->name('admin.pendaftaran.bulk_approve');
+    Route::post('/pendaftaran/bulk-reject', [AdminController::class, 'bulkRejectPendaftaran'])->name('admin.pendaftaran.bulk_reject');
     Route::post('/pendaftaran/{id}/approve', [AdminController::class, 'approvePendaftaran'])->name('admin.pendaftaran.approve');
     Route::post('/pendaftaran/{id}/reject', [AdminController::class, 'rejectPendaftaran'])->name('admin.pendaftaran.reject');
     Route::post('/pendaftaran/{id}/reschedule', [AdminController::class, 'reschedulePendaftaran'])->name('admin.pendaftaran.reschedule');

@@ -593,11 +593,40 @@
                             </div>
                         </div>
 
+                        <!-- Bulk Action Bar Pendaftaran -->
+                        <div id="bulkPendaftaranBar" class="hidden px-5 py-3 bg-gray-900 text-white flex flex-wrap items-center justify-between gap-3 text-xs">
+                            <div class="flex items-center gap-2 font-semibold">
+                                <i class="fa-solid fa-square-check text-emerald-400" aria-hidden="true"></i>
+                                <span><strong id="bulkSelectedCount">0</strong> pendaftaran dipilih</span>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button type="button" id="btnBulkApprovePendaftaran" onclick="submitBulkApprovePendaftaran(false)"
+                                    class="cursor-pointer px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition inline-flex items-center gap-1.5">
+                                    <i class="fa-solid fa-check text-[10px]" aria-hidden="true"></i>
+                                    <span>ACC Terpilih</span>
+                                </button>
+                                <button type="button" onclick="openBulkRejectModal()"
+                                    class="cursor-pointer px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold transition inline-flex items-center gap-1.5">
+                                    <i class="fa-solid fa-xmark text-[10px]" aria-hidden="true"></i>
+                                    <span>Tolak Terpilih</span>
+                                </button>
+                                <button type="button" onclick="clearBulkPendaftaranSelection()"
+                                    class="cursor-pointer px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-gray-200 font-medium transition">
+                                    Batal
+                                </button>
+                            </div>
+                        </div>
+
                         <!-- Table Pendaftaran -->
                         <div class="overflow-x-auto">
                             <table class="w-full text-xs text-left text-gray-600 responsive-table">
                                 <thead class="text-[11px] text-gray-400 uppercase bg-[#fafafa] font-semibold border-b border-gray-100">
                                     <tr>
+                                        <th scope="col" class="px-4 py-3.5 w-10 text-center">
+                                            <input type="checkbox" id="selectAllPendaftaran" onclick="toggleSelectAllPendaftaran(this)"
+                                                aria-label="Pilih semua pendaftaran yang tampil"
+                                                class="cursor-pointer w-4 h-4 rounded border-gray-300 text-gray-900">
+                                        </th>
                                         <th scope="col" class="px-6 py-3.5">Calon Peserta / Kelompok</th>
                                         <th scope="col" class="px-6 py-3.5">Divisi Tujuan</th>
                                         <th scope="col" class="px-6 py-3.5">Periode Magang</th>
@@ -609,6 +638,15 @@
                                 <tbody class="divide-y divide-gray-100">
                                     @forelse ($pendaftarans as $p)
                                     <tr class="hover:bg-gray-50/70 transition-colors row-pendaftaran" data-status="{{ $p->status }}" data-divisi-id="{{ $p->divisi_id }}">
+                                        <td data-label="Pilih" class="px-4 py-4 text-center">
+                                            @if(in_array($p->status, ['pending', 'rescheduled']))
+                                                <input type="checkbox" value="{{ $p->id }}" onchange="updateBulkPendaftaranBar()"
+                                                    aria-label="Pilih pendaftaran {{ $p->id }}"
+                                                    class="bulk-pendaftaran-cb cursor-pointer w-4 h-4 rounded border-gray-300 text-gray-900">
+                                            @else
+                                                <span class="text-gray-300 text-[10px]" aria-hidden="true">-</span>
+                                            @endif
+                                        </td>
                                         <td data-label="Pendaftar" class="px-6 py-4">
                                             <div class="flex items-center gap-3">
                                                 <div class="w-9 h-9 rounded-lg {{ $p->tipe === 'kelompok' ? 'bg-purple-50 text-purple-600 border border-purple-100' : 'bg-blue-50 text-blue-600 border border-blue-100' }} font-bold flex items-center justify-center text-xs shrink-0">
@@ -712,7 +750,7 @@
                                     </tr>
                                     @empty
                                     <tr>
-                                        <td colspan="6" class="px-6 py-12 text-center text-gray-400">
+                                        <td colspan="7" class="px-6 py-12 text-center text-gray-400">
                                             <i class="fa-solid fa-id-card-clip text-3xl mb-2 text-gray-300 block"></i>
                                             <p class="font-semibold text-sm text-gray-600">Belum ada permohonan pendaftaran magang</p>
                                             <p class="text-xs text-gray-400 mt-0.5">Pendaftaran yang dikirim calon peserta akan muncul di sini secara otomatis.</p>
@@ -1778,6 +1816,47 @@
         </div>
     </div>
 
+    <!-- 8a. MODAL: TOLAK PENDAFTARAN MASSAL -->
+    <div id="bulkPendaftaranRejectModal" class="modal hidden fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 z-50" role="dialog" aria-modal="true" aria-labelledby="bulkRejectModalTitle">
+        <div class="modal-content-box card p-6 shadow-xl w-full max-w-md bg-white">
+            <div class="flex items-center justify-between pb-4 mb-4 border-b border-gray-100">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center font-bold" aria-hidden="true">
+                        <i class="fa-solid fa-xmark"></i>
+                    </div>
+                    <div>
+                        <h3 id="bulkRejectModalTitle" class="text-sm font-bold text-gray-900">Tolak Pendaftaran Terpilih</h3>
+                        <p class="text-xs text-gray-500"><span id="bulkRejectCountLabel">0</span> pendaftar akan menerima alasan yang sama</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeModal('bulkPendaftaranRejectModal')" aria-label="Tutup dialog"
+                    class="cursor-pointer w-7 h-7 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-black flex items-center justify-center">
+                    <i class="fa-solid fa-xmark text-sm" aria-hidden="true"></i>
+                </button>
+            </div>
+
+            <form id="formBulkRejectPendaftaran" data-no-ajax="true" onsubmit="submitBulkRejectPendaftaran(event)" class="space-y-4">
+                <div id="bulkRejectErrorBox" class="hidden p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-medium"></div>
+                <div>
+                    <label for="bulkRejectCatatan" class="block text-xs font-semibold text-gray-700 mb-1.5">Alasan Penolakan (Dikirim ke Semua Peserta Terpilih)</label>
+                    <textarea id="bulkRejectCatatan" name="catatan_admin" rows="3" required minlength="3" maxlength="500"
+                        placeholder="Tuliskan alasan penolakan yang akan diterima seluruh peserta terpilih..."
+                        class="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg focus:outline-none focus:border-gray-900"></textarea>
+                </div>
+                <div class="flex justify-end gap-2 pt-3 border-t border-gray-100">
+                    <button type="button" onclick="closeModal('bulkPendaftaranRejectModal')"
+                        class="cursor-pointer px-3.5 py-2 rounded-lg border border-gray-200 text-gray-600 text-xs font-medium hover:bg-gray-50 transition">
+                        Batal
+                    </button>
+                    <button type="submit" id="btnConfirmBulkReject"
+                        class="cursor-pointer px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-medium text-xs shadow-xs transition">
+                        Konfirmasi Tolak Semua
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- 8b. MODAL: TOLAK PENGUNDURAN DIRI -->
     <div id="rejectResignationModal" class="modal hidden fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 z-50">
         <div class="modal-content-box card p-6 shadow-xl w-full max-w-md bg-white">
@@ -2632,8 +2711,160 @@
                     row.classList.remove('hidden');
                 } else {
                     row.classList.add('hidden');
+                    const cb = row.querySelector('.bulk-pendaftaran-cb');
+                    if (cb) cb.checked = false;
                 }
             });
+            updateBulkPendaftaranBar();
+        }
+
+        // ================= BULK ACC / TOLAK PENDAFTARAN =================
+        function getSelectedPendaftaranIds() {
+            return Array.from(document.querySelectorAll('.row-pendaftaran:not(.hidden) .bulk-pendaftaran-cb:checked'))
+                .map(cb => cb.value);
+        }
+
+        function updateBulkPendaftaranBar() {
+            const visibleCbs = Array.from(document.querySelectorAll('.row-pendaftaran:not(.hidden) .bulk-pendaftaran-cb'));
+            const checkedIds = getSelectedPendaftaranIds();
+            const bar = document.getElementById('bulkPendaftaranBar');
+            const countEl = document.getElementById('bulkSelectedCount');
+            const selectAll = document.getElementById('selectAllPendaftaran');
+
+            if (countEl) countEl.textContent = checkedIds.length;
+            if (bar) bar.classList.toggle('hidden', checkedIds.length === 0);
+            if (selectAll) {
+                selectAll.checked = visibleCbs.length > 0 && checkedIds.length === visibleCbs.length;
+                selectAll.indeterminate = checkedIds.length > 0 && checkedIds.length < visibleCbs.length;
+            }
+        }
+
+        function toggleSelectAllPendaftaran(masterCb) {
+            document.querySelectorAll('.row-pendaftaran:not(.hidden) .bulk-pendaftaran-cb').forEach(cb => {
+                cb.checked = masterCb.checked;
+            });
+            updateBulkPendaftaranBar();
+        }
+
+        function clearBulkPendaftaranSelection() {
+            document.querySelectorAll('.bulk-pendaftaran-cb').forEach(cb => { cb.checked = false; });
+            updateBulkPendaftaranBar();
+        }
+
+        async function submitBulkApprovePendaftaran(forceOverQuota = false) {
+            const ids = getSelectedPendaftaranIds();
+            if (ids.length === 0) return;
+
+            if (!forceOverQuota && !confirm(`Setujui (ACC) ${ids.length} pendaftaran magang terpilih?`)) {
+                return;
+            }
+
+            const btn = document.getElementById('btnBulkApprovePendaftaran');
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-[10px]"></i> <span>Memproses...</span>';
+            }
+
+            try {
+                const formData = new FormData();
+                formData.append('_token', '{{ csrf_token() }}');
+                ids.forEach(id => formData.append('ids[]', id));
+                if (forceOverQuota) formData.append('force_over_quota', '1');
+
+                const res = await fetch('{{ route("admin.pendaftaran.bulk_approve") }}', {
+                    method: 'POST',
+                    body: formData,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+                });
+                const data = await res.json().catch(() => ({}));
+
+                if (res.ok && data.success) {
+                    window.location.reload();
+                    return;
+                }
+
+                if (data.needs_over_quota_confirmation) {
+                    if (confirm((data.message || 'Kuota penuh.') + '\n\nTetap setujui dengan status Melebihi Kuota?')) {
+                        if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
+                        return submitBulkApprovePendaftaran(true);
+                    }
+                } else {
+                    alert(data.message || 'Gagal menyetujui pendaftaran terpilih.');
+                }
+            } catch (e) {
+                alert('Terjadi kesalahan jaringan saat memproses persetujuan massal.');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                }
+            }
+        }
+
+        function openBulkRejectModal() {
+            const ids = getSelectedPendaftaranIds();
+            if (ids.length === 0) return;
+            const countLabel = document.getElementById('bulkRejectCountLabel');
+            const errBox = document.getElementById('bulkRejectErrorBox');
+            const textarea = document.getElementById('bulkRejectCatatan');
+            if (countLabel) countLabel.textContent = ids.length;
+            if (errBox) { errBox.classList.add('hidden'); errBox.textContent = ''; }
+            if (textarea) textarea.value = '';
+            showModal('bulkPendaftaranRejectModal');
+        }
+
+        async function submitBulkRejectPendaftaran(e) {
+            e.preventDefault();
+            const ids = getSelectedPendaftaranIds();
+            const textarea = document.getElementById('bulkRejectCatatan');
+            const errBox = document.getElementById('bulkRejectErrorBox');
+            const btn = document.getElementById('btnConfirmBulkReject');
+            const reason = textarea ? textarea.value.trim() : '';
+
+            if (ids.length === 0) return;
+            if (reason.length < 3) {
+                if (errBox) {
+                    errBox.textContent = 'Alasan penolakan wajib diisi minimal 3 karakter.';
+                    errBox.classList.remove('hidden');
+                }
+                return;
+            }
+
+            const origText = btn ? btn.textContent : '';
+            if (btn) { btn.disabled = true; btn.textContent = 'Memproses...'; }
+            if (errBox) errBox.classList.add('hidden');
+
+            try {
+                const formData = new FormData();
+                formData.append('_token', '{{ csrf_token() }}');
+                formData.append('catatan_admin', reason);
+                ids.forEach(id => formData.append('ids[]', id));
+
+                const res = await fetch('{{ route("admin.pendaftaran.bulk_reject") }}', {
+                    method: 'POST',
+                    body: formData,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+                });
+                const data = await res.json().catch(() => ({}));
+
+                if (res.ok && data.success) {
+                    window.location.reload();
+                    return;
+                }
+
+                if (errBox) {
+                    errBox.textContent = data.message || 'Gagal menolak pendaftaran terpilih.';
+                    errBox.classList.remove('hidden');
+                }
+            } catch (err) {
+                if (errBox) {
+                    errBox.textContent = 'Terjadi kesalahan jaringan saat menolak pendaftaran.';
+                    errBox.classList.remove('hidden');
+                }
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = origText; }
+            }
         }
 
         function openDetailPendaftaran(id) {
