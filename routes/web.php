@@ -63,6 +63,7 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
     Route::post('/divisi', [AdminController::class, 'storeDivisi'])->name('admin.divisi.store');
     Route::put('/divisi/{id}', [AdminController::class, 'updateDivisi'])->name('admin.divisi.update');
     Route::delete('/divisi/{id}', [AdminController::class, 'deleteDivisi'])->name('admin.divisi.delete');
+    Route::post('/pendaftaran/toggle', [AdminController::class, 'togglePendaftaran'])->name('admin.pendaftaran.toggle');
 });
 
 // Seleksi & Persetujuan Pendaftaran Magang (Dapat dilakukan oleh Admin dan Pegawai Staff Divisi)

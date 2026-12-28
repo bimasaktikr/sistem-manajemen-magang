@@ -291,6 +291,21 @@
                                 </label>
                             </form>
                         </li>
+                        <li class="px-1 pt-1">
+                            <form method="POST" action="{{ route('admin.pendaftaran.toggle') }}" class="flex items-center justify-between gap-2 px-2 py-1.5">
+                                @csrf
+                                <span class="text-xs text-gray-600 flex items-center gap-2">
+                                    <i class="fa-solid fa-ban text-rose-500 text-[11px]" aria-hidden="true"></i> Stop Pendaftaran
+                                </span>
+                                <label class="relative inline-flex items-center cursor-pointer" title="Hentikan sementara pendaftaran magang">
+                                    <input type="checkbox" name="closed" value="1" class="sr-only peer"
+                                        aria-label="Stop Pendaftaran"
+                                        {{ ($pendaftaranDitutup ?? false) ? 'checked' : '' }}
+                                        onchange="this.form.submit()">
+                                    <div class="w-9 h-5 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-rose-500/40 rounded-full peer peer-checked:bg-rose-500 transition after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+                                </label>
+                            </form>
+                        </li>
                     </ul>
                 </div>
 
@@ -499,23 +514,34 @@
                             </button>
                         </div>
                     </div>
-                    <div id="quota-carousel" class="flex gap-4 overflow-x-auto pb-4 custom-scrollbar snap-x snap-mandatory scroll-smooth">
+                    <div id="quota-carousel" class="flex items-start gap-4 overflow-x-auto pb-4 custom-scrollbar snap-x snap-mandatory scroll-smooth">
                         @foreach($divisis as $div)
                         @php
-                            $terisiCount = $div->terisi_saat_ini;
+                            $summary = $div->quota_summary ?? $div->getQuotaScheduleSummary();
+                            $terisiCount = $summary['occupied_today'];
                             $kuotaMax = max(1, $div->kuota);
                             $percentage = min(100, round(($terisiCount / $kuotaMax) * 100));
                             $isFull = $terisiCount >= $div->kuota;
+                            $nextLeaving = $summary['next_leaving'];
+                            $nextUpcoming = $summary['next_upcoming'];
+                            $extraLeaving = $summary['extra_leaving'];
+                            $extraUpcoming = $summary['extra_upcoming'];
+                            $hasMore = $summary['has_more'];
+                            $extraTotalPeople = $summary['extra_total_people'];
+                            $dropdownId = 'carousel-quota-more-' . $div->id;
                         @endphp
-                        <div class="flex-none w-[200px] sm:w-[240px] snap-start">
-                            <div class="card p-4 bg-white border border-gray-100 hover:border-teal-200 transition-colors shadow-sm relative overflow-hidden">
-                                <div class="flex items-center justify-between mb-3">
-                                    <span class="text-[10px] font-bold text-gray-400 uppercase truncate pr-2">{{ $div->nama_divisi }}</span>
-                                    <i class="fa-solid fa-circle text-[6px] {{ $isFull ? 'text-rose-500' : 'text-emerald-500' }}"></i>
+                        <div class="flex-none w-[265px] sm:w-[285px] snap-start">
+                            <div class="card p-4 bg-white border border-gray-100 hover:border-teal-200 transition-colors shadow-sm relative">
+                                <div class="flex items-center justify-between mb-2.5">
+                                    <span class="text-[10px] font-bold text-gray-500 uppercase truncate pr-2" title="{{ $div->nama_divisi }}">{{ $div->nama_divisi }}</span>
+                                    <i class="fa-solid fa-circle text-[6px] shrink-0 {{ $isFull ? 'text-rose-500' : 'text-emerald-500' }}" aria-hidden="true"></i>
                                 </div>
                                 <div class="flex items-end justify-between mb-2">
-                                    <div class="text-xl font-black text-gray-900">
-                                        {{ $terisiCount }}<span class="text-gray-300 text-sm font-medium">/{{ $div->kuota }}</span>
+                                    <div class="flex items-baseline gap-1.5">
+                                        <span class="text-xl font-black text-gray-900">
+                                            {{ $terisiCount }}<span class="text-gray-400 text-sm font-medium">/{{ $div->kuota }}</span>
+                                        </span>
+                                        <span class="text-[10px] font-medium text-gray-500">Hari ini</span>
                                     </div>
                                     <div class="text-[10px] font-bold {{ $isFull ? 'text-rose-600' : 'text-teal-600' }}">
                                         {{ $percentage }}%
@@ -524,6 +550,63 @@
                                 <div class="progress-track bg-gray-100 h-1.5 rounded-full overflow-hidden">
                                     <div class="progress-fill h-full rounded-full {{ $isFull ? 'bg-rose-500' : ($percentage >= 80 ? 'bg-amber-500' : 'bg-teal-500') }}" style="width: {{ $percentage }}%"></div>
                                 </div>
+
+                                <!-- Ringkasan Perubahan Berikutnya -->
+                                <div class="mt-3 pt-2.5 border-t border-gray-100 space-y-1.5 text-[11px] leading-snug">
+                                    <div class="flex items-start gap-1.5 text-gray-700">
+                                        <i class="fa-solid fa-arrow-right-from-bracket text-[10px] mt-0.5 shrink-0 {{ $nextLeaving ? 'text-amber-600' : 'text-gray-400' }}" aria-hidden="true"></i>
+                                        @if($nextLeaving)
+                                            <span><strong class="text-gray-900">{{ $nextLeaving['count'] }} org</strong> selesai pada <strong class="text-gray-900">{{ $nextLeaving['end_label'] }}</strong></span>
+                                        @else
+                                            <span class="text-gray-500">Belum ada peserta aktif</span>
+                                        @endif
+                                    </div>
+                                    <div class="flex items-start gap-1.5 text-gray-700">
+                                        <i class="fa-solid fa-arrow-right-to-bracket text-[10px] mt-0.5 shrink-0 {{ $nextUpcoming ? 'text-teal-600' : 'text-gray-400' }}" aria-hidden="true"></i>
+                                        @if($nextUpcoming)
+                                            <span><strong class="text-gray-900">{{ $nextUpcoming['count'] }} org</strong> masuk <strong class="text-gray-900">{{ $nextUpcoming['range_label'] }}</strong></span>
+                                        @else
+                                            <span class="text-gray-500">Belum ada jadwal masuk</span>
+                                        @endif
+                                    </div>
+                                </div>
+
+                                @if($hasMore)
+                                <div class="mt-2 pt-2 border-t border-dashed border-gray-100">
+                                    <button type="button"
+                                        onclick="toggleQuotaDropdown('{{ $dropdownId }}', this)"
+                                        aria-expanded="false"
+                                        aria-controls="{{ $dropdownId }}"
+                                        class="cursor-pointer w-full flex items-center justify-between text-[11px] font-semibold text-teal-700 hover:text-teal-900 py-1 px-1.5 -mx-1.5 rounded-md hover:bg-teal-50/70 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700">
+                                        <span>+{{ $extraTotalPeople }} peserta lainnya</span>
+                                        <i class="fa-solid fa-chevron-down text-[9px] transition-transform duration-150" data-quota-chevron aria-hidden="true"></i>
+                                    </button>
+                                    <div id="{{ $dropdownId }}" class="hidden mt-2 pt-2 border-t border-gray-100 space-y-2 text-[11px]">
+                                        @if(!empty($extraLeaving))
+                                        <div class="space-y-1">
+                                            <div class="text-[10px] font-bold uppercase tracking-wide text-gray-500">Selesai Berikutnya</div>
+                                            @foreach($extraLeaving as $item)
+                                            <div class="flex items-start gap-1.5 text-gray-700">
+                                                <i class="fa-solid fa-arrow-right-from-bracket text-[9px] text-amber-600 mt-1 shrink-0" aria-hidden="true"></i>
+                                                <span><strong class="text-gray-900">{{ $item['count'] }} org</strong> selesai pada <strong class="text-gray-900">{{ $item['end_label'] }}</strong></span>
+                                            </div>
+                                            @endforeach
+                                        </div>
+                                        @endif
+                                        @if(!empty($extraUpcoming))
+                                        <div class="space-y-1">
+                                            <div class="text-[10px] font-bold uppercase tracking-wide text-gray-500">Jadwal Masuk Lainnya</div>
+                                            @foreach($extraUpcoming as $item)
+                                            <div class="flex items-start gap-1.5 text-gray-700">
+                                                <i class="fa-solid fa-arrow-right-to-bracket text-[9px] text-teal-600 mt-1 shrink-0" aria-hidden="true"></i>
+                                                <span><strong class="text-gray-900">{{ $item['count'] }} org</strong> masuk <strong class="text-gray-900">{{ $item['range_label'] }}</strong></span>
+                                            </div>
+                                            @endforeach
+                                        </div>
+                                        @endif
+                                    </div>
+                                </div>
+                                @endif
                             </div>
                         </div>
                         @endforeach
@@ -1069,14 +1152,11 @@
                         </div>
 
                         <!-- Grid Cards Divisi (Monitoring Kuota Read-Only) -->
-                        <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-4 bg-[#fbfcfd]">
+                        <div class="p-5 grid grid-cols-1 md:grid-cols-2 items-start gap-4 bg-[#fbfcfd]">
                             @forelse ($divisis as $div)
                             <div class="card p-5 bg-white border border-gray-100 space-y-3.5">
                                 <div class="flex items-start justify-between gap-3">
                                     <div class="flex items-center gap-2.5">
-                                        <div class="w-9 h-9 rounded-lg bg-teal-50 text-teal-700 font-bold flex items-center justify-center text-xs shrink-0 border border-teal-100">
-                                            <i class="fa-solid fa-network-wired"></i>
-                                        </div>
                                         <div>
                                             <h3 class="font-bold text-sm text-gray-900">{{ $div->nama_divisi }}</h3>
                                             <span class="text-[11px] {{ $div->is_active ? 'text-emerald-600' : 'text-gray-400' }} font-medium">
@@ -1106,18 +1186,81 @@
 
                                 <!-- Progress Kuota (Monitoring Read-Only) -->
                                 @php
-                                    $terisiCount = $div->terisi_saat_ini;
+                                    $summary = $div->quota_summary ?? $div->getQuotaScheduleSummary();
+                                    $terisiCount = $summary['occupied_today'];
                                     $kuotaMax = max(1, $div->kuota);
                                     $percentage = min(100, round(($terisiCount / $kuotaMax) * 100));
+                                    $nextLeaving = $summary['next_leaving'];
+                                    $nextUpcoming = $summary['next_upcoming'];
+                                    $extraLeaving = $summary['extra_leaving'];
+                                    $extraUpcoming = $summary['extra_upcoming'];
+                                    $hasMore = $summary['has_more'];
+                                    $extraTotalPeople = $summary['extra_total_people'];
+                                    $masterDropdownId = 'master-quota-more-' . $div->id;
                                 @endphp
-                                <div class="pt-2 border-t border-gray-100 space-y-1.5">
+                                <div class="pt-2 border-t border-gray-100 space-y-2">
                                     <div class="flex justify-between text-xs font-medium">
-                                        <span class="text-gray-500">Kuota Terisi</span>
-                                        <span class="text-gray-900 font-bold">{{ $terisiCount }} / {{ $div->kuota }} Orang (Sisa {{ $div->sisa_kuota }})</span>
+                                        <span class="text-gray-500">Kuota Hari Ini</span>
+                                        <span class="text-gray-900 font-bold">{{ $terisiCount }} / {{ $div->kuota }} Orang (Sisa {{ $summary['remaining_today'] }})</span>
                                     </div>
                                     <div class="progress-track">
                                         <div class="progress-fill {{ $percentage >= 100 ? 'bg-rose-500' : ($percentage >= 70 ? 'bg-amber-500' : 'bg-teal-500') }}" style="width: {{ $percentage }}%"></div>
                                     </div>
+                                    <div class="pt-1.5 space-y-1 text-xs leading-snug">
+                                        <div class="flex items-start gap-2 text-gray-700">
+                                            <i class="fa-solid fa-arrow-right-from-bracket text-[11px] mt-0.5 shrink-0 {{ $nextLeaving ? 'text-amber-600' : 'text-gray-400' }}" aria-hidden="true"></i>
+                                            @if($nextLeaving)
+                                                <span><strong class="text-gray-900">{{ $nextLeaving['count'] }} org</strong> selesai pada <strong class="text-gray-900">{{ $nextLeaving['end_label'] }}</strong></span>
+                                            @else
+                                                <span class="text-gray-500">Belum ada peserta aktif hari ini</span>
+                                            @endif
+                                        </div>
+                                        <div class="flex items-start gap-2 text-gray-700">
+                                            <i class="fa-solid fa-arrow-right-to-bracket text-[11px] mt-0.5 shrink-0 {{ $nextUpcoming ? 'text-teal-600' : 'text-gray-400' }}" aria-hidden="true"></i>
+                                            @if($nextUpcoming)
+                                                <span><strong class="text-gray-900">{{ $nextUpcoming['count'] }} org</strong> terjadwal masuk <strong class="text-gray-900">{{ $nextUpcoming['range_label'] }}</strong></span>
+                                            @else
+                                                <span class="text-gray-500">Belum ada jadwal masuk mendatang</span>
+                                            @endif
+                                        </div>
+                                    </div>
+
+                                    @if($hasMore)
+                                    <div class="pt-1.5 border-t border-dashed border-gray-100">
+                                        <button type="button"
+                                            onclick="toggleQuotaDropdown('{{ $masterDropdownId }}', this)"
+                                            aria-expanded="false"
+                                            aria-controls="{{ $masterDropdownId }}"
+                                            class="cursor-pointer w-full flex items-center justify-between text-xs font-semibold text-teal-700 hover:text-teal-900 py-1.5 px-2 -mx-2 rounded-lg hover:bg-teal-50/70 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700">
+                                            <span>+{{ $extraTotalPeople }} peserta lainnya</span>
+                                            <i class="fa-solid fa-chevron-down text-[10px] transition-transform duration-150" data-quota-chevron aria-hidden="true"></i>
+                                        </button>
+                                        <div id="{{ $masterDropdownId }}" class="hidden mt-2 pt-2 border-t border-gray-100 space-y-2 text-xs">
+                                            @if(!empty($extraLeaving))
+                                            <div class="space-y-1">
+                                                <div class="text-[10px] font-bold uppercase tracking-wide text-gray-500">Selesai Berikutnya</div>
+                                                @foreach($extraLeaving as $item)
+                                                <div class="flex items-start gap-2 text-gray-700">
+                                                    <i class="fa-solid fa-arrow-right-from-bracket text-[10px] text-amber-600 mt-0.5 shrink-0" aria-hidden="true"></i>
+                                                    <span><strong class="text-gray-900">{{ $item['count'] }} org</strong> selesai pada <strong class="text-gray-900">{{ $item['end_label'] }}</strong></span>
+                                                </div>
+                                                @endforeach
+                                            </div>
+                                            @endif
+                                            @if(!empty($extraUpcoming))
+                                            <div class="space-y-1">
+                                                <div class="text-[10px] font-bold uppercase tracking-wide text-gray-500">Jadwal Masuk Lainnya</div>
+                                                @foreach($extraUpcoming as $item)
+                                                <div class="flex items-start gap-2 text-gray-700">
+                                                    <i class="fa-solid fa-arrow-right-to-bracket text-[10px] text-teal-600 mt-0.5 shrink-0" aria-hidden="true"></i>
+                                                    <span><strong class="text-gray-900">{{ $item['count'] }} org</strong> terjadwal masuk <strong class="text-gray-900">{{ $item['range_label'] }}</strong></span>
+                                                </div>
+                                                @endforeach
+                                            </div>
+                                            @endif
+                                        </div>
+                                    </div>
+                                    @endif
                                 </div>
                             </div>
                             @empty
@@ -3683,6 +3826,20 @@
         }
 
         // ================= PENGELOLAAN MASTER DIVISI =================
+        function toggleQuotaDropdown(panelId, btnEl) {
+            const panel = document.getElementById(panelId);
+            if (!panel) return;
+            const isHidden = panel.classList.contains('hidden');
+            panel.classList.toggle('hidden', !isHidden);
+            if (btnEl) {
+                btnEl.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
+                const chevron = btnEl.querySelector('[data-quota-chevron]');
+                if (chevron) {
+                    chevron.classList.toggle('rotate-180', isHidden);
+                }
+            }
+        }
+
         function openAddDivisi() {
             showModal('divisiAddModal');
         }

@@ -9,6 +9,7 @@ use App\Models\Building;
 use App\Models\Divisi;
 use App\Models\Gedung;
 use App\Models\User;
+use App\Models\ApplicationMember;
 
 class LandingController extends Controller
 {
@@ -35,8 +36,31 @@ class LandingController extends Controller
         $gedung = Building::first();
         $totalSiswaSelesai = User::where('role', 'calon_peserta')->whereHas('studentProfile')->count();
         $totalSiswaAktif = User::where('role', 'siswa')->count();
+
+        $statistikPendaftaran = ApplicationMember::query()
+            ->join('internship_applications', 'application_members.application_id', '=', 'internship_applications.id')
+            ->where('internship_applications.status', '!=', 'cancelled')
+            ->selectRaw("
+                COUNT(*) as total_pendaftar,
+                SUM(CASE WHEN internship_applications.status IN ('approved', 'completed', 'resignation_requested', 'resigned', 'terminated') THEN 1 ELSE 0 END) as total_diterima,
+                SUM(CASE WHEN internship_applications.status = 'rejected' THEN 1 ELSE 0 END) as total_ditolak
+            ")
+            ->first();
+
+        $totalPendaftar = (int) ($statistikPendaftaran->total_pendaftar ?? 0);
+        $totalDiterima = (int) ($statistikPendaftaran->total_diterima ?? 0);
+        $totalDitolak = (int) ($statistikPendaftaran->total_ditolak ?? 0);
         $dashboardUrl = null;
 
-        return view('landing', compact('divisis', 'gedung', 'totalSiswaSelesai', 'totalSiswaAktif', 'dashboardUrl'));
+        return view('landing', compact(
+            'divisis',
+            'gedung',
+            'totalSiswaSelesai',
+            'totalSiswaAktif',
+            'totalPendaftar',
+            'totalDiterima',
+            'totalDitolak',
+            'dashboardUrl'
+        ));
     }
 }

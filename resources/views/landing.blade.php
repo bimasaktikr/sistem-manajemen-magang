@@ -130,9 +130,9 @@
     </header>
 
     <!-- ================= HERO SECTION ================= -->
-    <section id="beranda" class="pt-28 sm:pt-40 pb-20 hero-bg relative overflow-hidden">
+    <section id="beranda" class="pt-28 sm:pt-36 lg:pt-24 pb-16 lg:pb-12 lg:min-h-[100dvh] lg:flex lg:items-center hero-bg relative overflow-hidden">
         <div class="absolute top-0 right-0 w-1/3 h-full bg-bps-50/40 -skew-x-12 translate-x-1/4 -z-10"></div>
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
                 <div class="lg:col-span-6 space-y-6 text-center lg:text-left order-2 lg:order-1">
                     <h1 class="text-4xl sm:text-5xl lg:text-7xl font-black text-slate-900 leading-[1.1] tracking-tight">
@@ -162,6 +162,69 @@
                         alt="Sketsa Gedung BPS Kota Malang"
                         class="w-full max-w-md lg:max-w-xl h-auto object-contain transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.02]">
                 </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ================= STATISTIK PENDAFTARAN ================= -->
+    <section id="statistik" aria-labelledby="statistik-heading" class="py-12 sm:py-16 bg-bps-900 text-white">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+                <div class="lg:col-span-4 space-y-2 text-center lg:text-left">
+                    <h2 id="statistik-heading" class="text-2xl sm:text-3xl font-black tracking-tight text-white">
+                        Statistik Pendaftaran
+                    </h2>
+                    <p class="text-sm text-slate-300 leading-relaxed font-medium">
+                        Rekapitulasi jumlah peserta yang mendaftar, diterima, dan ditolak pada portal magang BPS Kota Malang.
+                    </p>
+                </div>
+
+                <dl class="lg:col-span-8 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-white/15 bg-white/5 rounded-2xl border border-white/10">
+                    <div class="p-6 sm:px-8 text-center sm:text-left">
+                        <dt class="text-xs font-bold uppercase tracking-wider text-bps-200">
+                            Pendaftar
+                        </dt>
+                        <dd class="mt-2 flex items-baseline justify-center sm:justify-start gap-2">
+                            <span class="text-3xl sm:text-4xl font-black tabular-nums text-white">
+                                {{ number_format($totalPendaftar ?? 0, 0, ',', '.') }}
+                            </span>
+                            <span class="text-sm font-semibold text-slate-300">Orang</span>
+                        </dd>
+                        <p class="mt-1 text-xs text-slate-300">
+                            Total peserta yang mengajukan magang
+                        </p>
+                    </div>
+
+                    <div class="p-6 sm:px-8 text-center sm:text-left">
+                        <dt class="text-xs font-bold uppercase tracking-wider text-bps-200">
+                            Diterima
+                        </dt>
+                        <dd class="mt-2 flex items-baseline justify-center sm:justify-start gap-2">
+                            <span class="text-3xl sm:text-4xl font-black tabular-nums text-white">
+                                {{ number_format($totalDiterima ?? 0, 0, ',', '.') }}
+                            </span>
+                            <span class="text-sm font-semibold text-slate-300">Orang</span>
+                        </dd>
+                        <p class="mt-1 text-xs text-slate-300">
+                            Peserta yang lolos seleksi divisi
+                        </p>
+                    </div>
+
+                    <div class="p-6 sm:px-8 text-center sm:text-left">
+                        <dt class="text-xs font-bold uppercase tracking-wider text-bps-200">
+                            Ditolak
+                        </dt>
+                        <dd class="mt-2 flex items-baseline justify-center sm:justify-start gap-2">
+                            <span class="text-3xl sm:text-4xl font-black tabular-nums text-white">
+                                {{ number_format($totalDitolak ?? 0, 0, ',', '.') }}
+                            </span>
+                            <span class="text-sm font-semibold text-slate-300">Orang</span>
+                        </dd>
+                        <p class="mt-1 text-xs text-slate-300">
+                            Pengajuan yang belum disetujui
+                        </p>
+                    </div>
+                </dl>
             </div>
         </div>
     </section>

@@ -242,6 +242,149 @@ class Division extends Model
     }
 
     /**
+     * Format a short Indonesian date label, e.g. "15 Mar" (or "15 Mar 2027" if different year).
+     */
+    private function formatShortIndoDate(Carbon $date, int $referenceYear): string
+    {
+        $months = [
+            1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr',
+            5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agt',
+            9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des',
+        ];
+        $label = $date->day . ' ' . ($months[$date->month] ?? $date->format('M'));
+
+        return $date->year !== $referenceYear ? $label . ' ' . $date->year : $label;
+    }
+
+    /**
+     * Build a concise quota summary for admin cards:
+     * 1. Today's occupancy (X/Y)
+     * 2. Next leaving batch(es) among currently active participants
+     * 3. Upcoming scheduled incoming batch(es)
+     */
+    public function getQuotaScheduleSummary(?Carbon $today = null): array
+    {
+        $today = ($today ?? now())->copy()->startOfDay();
+        $todayStr = $today->toDateString();
+        $refYear = $today->year;
+
+        $applications = $this->applications()
+            ->where('status', 'approved')
+            ->whereNotNull('start_date')
+            ->whereNotNull('end_date')
+            ->where('end_date', '>=', $todayStr)
+            ->with('members')
+            ->get();
+
+        $occupiedToday = 0;
+        $countedUserIds = [];
+        $leavingMap = [];
+        $upcomingMap = [];
+
+        $recordSpan = function (Carbon $start, Carbon $end, int $count) use ($today, &$occupiedToday, &$leavingMap, &$upcomingMap) {
+            if ($count <= 0) {
+                return;
+            }
+            $startDay = $start->copy()->startOfDay();
+            $endDay = $end->copy()->startOfDay();
+
+            if ($startDay->lte($today) && $endDay->gte($today)) {
+                $occupiedToday += $count;
+                $endKey = $endDay->toDateString();
+                $leavingMap[$endKey] = ($leavingMap[$endKey] ?? 0) + $count;
+            } elseif ($startDay->gt($today)) {
+                $key = $startDay->toDateString() . '|' . $endDay->toDateString();
+                if (!isset($upcomingMap[$key])) {
+                    $upcomingMap[$key] = [
+                        'start_date' => $startDay->toDateString(),
+                        'end_date' => $endDay->toDateString(),
+                        'count' => 0,
+                    ];
+                }
+                $upcomingMap[$key]['count'] += $count;
+            }
+        };
+
+        foreach ($applications as $app) {
+            $memberCount = 0;
+            if ($app->members->isEmpty()) {
+                $memberCount = 1;
+                if ($app->leader_user_id) {
+                    $countedUserIds[] = $app->leader_user_id;
+                }
+            } else {
+                foreach ($app->members as $member) {
+                    $memberCount += 1;
+                    if ($member->user_id) {
+                        $countedUserIds[] = $member->user_id;
+                    }
+                }
+            }
+
+            $recordSpan(Carbon::parse($app->start_date), Carbon::parse($app->end_date), $memberCount);
+        }
+
+        $extraStudents = $this->studentProfiles()
+            ->whereNotNull('start_date')
+            ->whereNotNull('end_date')
+            ->where('end_date', '>=', $todayStr)
+            ->when(!empty($countedUserIds), function ($q) use ($countedUserIds) {
+                $q->whereNotIn('user_id', $countedUserIds);
+            })
+            ->get(['start_date', 'end_date']);
+
+        foreach ($extraStudents as $student) {
+            $recordSpan(Carbon::parse($student->start_date), Carbon::parse($student->end_date), 1);
+        }
+
+        ksort($leavingMap);
+        $leavingBatches = [];
+        foreach ($leavingMap as $endKey => $count) {
+            $endCarbon = Carbon::parse($endKey);
+            $leavingBatches[] = [
+                'count' => $count,
+                'end_date' => $endKey,
+                'end_label' => $this->formatShortIndoDate($endCarbon, $refYear),
+            ];
+        }
+
+        uasort($upcomingMap, function ($a, $b) {
+            return [$a['start_date'], $a['end_date']] <=> [$b['start_date'], $b['end_date']];
+        });
+
+        $upcomingBatches = [];
+        foreach ($upcomingMap as $batch) {
+            $startCarbon = Carbon::parse($batch['start_date']);
+            $endCarbon = Carbon::parse($batch['end_date']);
+            $upcomingBatches[] = [
+                'count' => $batch['count'],
+                'start_date' => $batch['start_date'],
+                'end_date' => $batch['end_date'],
+                'range_label' => $this->formatShortIndoDate($startCarbon, $refYear) . ' - ' . $this->formatShortIndoDate($endCarbon, $refYear),
+            ];
+        }
+
+        $extraLeaving = array_slice($leavingBatches, 1);
+        $extraUpcoming = array_slice($upcomingBatches, 1);
+        $extraLeavingPeople = array_sum(array_column($extraLeaving, 'count'));
+        $extraUpcomingPeople = array_sum(array_column($extraUpcoming, 'count'));
+
+        return [
+            'occupied_today' => $occupiedToday,
+            'quota' => (int) $this->quota,
+            'remaining_today' => max(0, (int) $this->quota - $occupiedToday),
+            'next_leaving' => $leavingBatches[0] ?? null,
+            'extra_leaving' => $extraLeaving,
+            'next_upcoming' => $upcomingBatches[0] ?? null,
+            'extra_upcoming' => $extraUpcoming,
+            'extra_leaving_people' => $extraLeavingPeople,
+            'extra_upcoming_people' => $extraUpcomingPeople,
+            'extra_total_people' => $extraLeavingPeople + $extraUpcomingPeople,
+            'has_more' => !empty($extraLeaving) || !empty($extraUpcoming),
+        ];
+    }
+
+    /**
      * Find the earliest date (Y-m-d) when at least 1 quota slot becomes available.
      */
     public function getEarliestAvailableDate(): ?string

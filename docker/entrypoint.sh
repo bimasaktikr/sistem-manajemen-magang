@@ -17,6 +17,14 @@ if [ ! -f /var/www/html/vendor/autoload.php ]; then
     composer install --no-interaction --prefer-dist --optimize-autoloader
 fi
 
+ # Make the mounted DB password secret readable to php-fpm (www-data)
+ # without loosening host file permissions or exporting it into env vars.
+ SECRET_SRC="${DB_PASSWORD_FILE:-/run/secrets/db_password}"
+ if [ -r "$SECRET_SRC" ]; then
+	 install -d -m 0750 -o root -g www-data /run/app-secrets
+	 install -m 0440 -o root -g www-data "$SECRET_SRC" /run/app-secrets/db_password
+ fi
+
 APP_KEY=$(grep -E '^APP_KEY=' /var/www/html/.env | cut -d '=' -f2)
 if [ -z "$APP_KEY" ]; then
     echo "Generating application key..."
