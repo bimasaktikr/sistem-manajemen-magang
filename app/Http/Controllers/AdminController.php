@@ -51,10 +51,13 @@ class AdminController extends Controller
         $logbookReviewEnabled = Setting::where('key', 'logbook_review_enabled')->value('value');
         $logbookReviewEnabled = $logbookReviewEnabled === null || $logbookReviewEnabled === '1' || $logbookReviewEnabled === 'true';
 
+        $pendaftaranDitutup = Setting::where('key', 'pendaftaran_ditutup')->value('value');
+        $pendaftaranDitutup = $pendaftaranDitutup === '1' || $pendaftaranDitutup === 'true';
+
         return view('admin.dashboard', compact(
             'siswaUsers', 'pegawaiUsers', 'allSiswas', 'adminUsers', 
             'gedungs', 'jamTelat', 'jenisIzin', 'divisis', 'pendaftarans', 'pendingCount',
-            'logbookReviewEnabled'
+            'logbookReviewEnabled', 'pendaftaranDitutup'
         ));
     }
 
@@ -384,6 +387,27 @@ class AdminController extends Controller
         LogHelper::success($request, 'Toggle Fitur Logbook', 'Fitur logbook ' . ($enabled === '1' ? 'diaktifkan' : 'dinonaktifkan') . '.');
 
         return back()->with('success', 'Fitur logbook berhasil ' . ($enabled === '1' ? 'diaktifkan' : 'dinonaktifkan') . '.');
+    }
+
+    public function togglePendaftaran(Request $request)
+    {
+        $closed = $request->has('closed') ? '1' : '0';
+
+        Setting::updateOrCreate(
+            ['key' => 'pendaftaran_ditutup'],
+            ['value' => $closed]
+        );
+
+        LogHelper::success(
+            $request,
+            'Toggle Pendaftaran Magang',
+            'Pendaftaran magang ' . ($closed === '1' ? 'ditutup sementara' : 'dibuka kembali') . '.'
+        );
+
+        return back()->with(
+            'success',
+            'Pendaftaran magang berhasil ' . ($closed === '1' ? 'ditutup.' : 'dibuka kembali.')
+        );
     }
 
     public function storeDivisi(Request $request)

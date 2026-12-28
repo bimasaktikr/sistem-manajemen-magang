@@ -291,6 +291,21 @@
                                 </label>
                             </form>
                         </li>
+                        <li class="px-1 pt-1">
+                            <form method="POST" action="{{ route('admin.pendaftaran.toggle') }}" class="flex items-center justify-between gap-2 px-2 py-1.5">
+                                @csrf
+                                <span class="text-xs text-gray-600 flex items-center gap-2">
+                                    <i class="fa-solid fa-ban text-rose-500 text-[11px]" aria-hidden="true"></i> Stop Pendaftaran
+                                </span>
+                                <label class="relative inline-flex items-center cursor-pointer" title="Hentikan sementara pendaftaran magang">
+                                    <input type="checkbox" name="closed" value="1" class="sr-only peer"
+                                        aria-label="Stop Pendaftaran"
+                                        {{ ($pendaftaranDitutup ?? false) ? 'checked' : '' }}
+                                        onchange="this.form.submit()">
+                                    <div class="w-9 h-5 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-rose-500/40 rounded-full peer peer-checked:bg-rose-500 transition after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+                                </label>
+                            </form>
+                        </li>
                     </ul>
                 </div>
 

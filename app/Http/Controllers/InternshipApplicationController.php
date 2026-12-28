@@ -14,6 +14,7 @@ use App\Models\ApplicationMember;
 use App\Models\ParticipantProfile;
 use App\Models\Building;
 use App\Models\StudentProfile;
+use App\Models\Setting;
 use App\Helpers\LogHelper;
 use Carbon\Carbon;
 
@@ -144,6 +145,9 @@ class InternshipApplicationController extends Controller
 
         $divisis = Division::where('is_active', true)->orderBy('name')->get();
 
+        $pendaftaranDitutup = Setting::where('key', 'pendaftaran_ditutup')->value('value');
+        $pendaftaranDitutup = $pendaftaranDitutup === '1' || $pendaftaranDitutup === 'true';
+
         $activeTab = $request->query('tab', 'pendaftaran');
         if (!$participantProfile && !$application && $historyMagang->isEmpty()) {
             $activeTab = 'profile';
@@ -158,7 +162,7 @@ class InternshipApplicationController extends Controller
         return view('pendaftaran.index', compact(
             'user', 'pesertaProfile', 'pendaftaran', 'anggotaRecord', 
             'divisis', 'activeTab', 'magangBelumMulai', 'magangSudahMulai', 'hariMenujuMulai', 'tglMulaiCarbon',
-            'historyMagang', 'historyAbsensiStats', 'historyAbsensis', 'studentProfile'
+            'historyMagang', 'historyAbsensiStats', 'historyAbsensis', 'studentProfile', 'pendaftaranDitutup'
         ));
     }
 
@@ -436,6 +440,12 @@ class InternshipApplicationController extends Controller
     public function store(Request $request)
     {
         $user = Auth::user();
+
+        $pendaftaranDitutup = Setting::where('key', 'pendaftaran_ditutup')->value('value');
+        if ($pendaftaranDitutup === '1' || $pendaftaranDitutup === 'true') {
+            LogHelper::fail($request, 'Pengajuan Pendaftaran Ditolak (Pendaftaran Ditutup)', 'Pendaftar mencoba mengajukan saat pendaftaran sedang ditutup.');
+            return back()->with('error', 'Pendaftaran sedang ditutup, coba lagi nanti.');
+        }
 
         $userProfile = $user->participantProfile;
         if (!$userProfile || empty($userProfile->full_name) || empty($userProfile->cv_path)) {
