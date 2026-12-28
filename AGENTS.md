@@ -395,3 +395,105 @@ State uncertainty plainly. If a business rule is unclear (e.g. the allowed check
 - A test would require changing production code or a migration
 - The test database configuration is unclear
 - A flaky test appears (investigate the cause; do not just add retries or sleeps)
+
+# Latest AGENTS.md
+
+Guidance for AI coding agents working in this repository.
+
+## Project Purpose
+
+This project demonstrates the **secure handling of sensitive credentials in Docker Compose**. The core rule: **never pass secrets through environment variables** — use Docker Compose's `secrets` mechanism (file-mounted to `/run/secrets/<name>`) instead.
+
+## Non-Negotiable Security Rules
+
+1. **Never put real credentials in `docker-compose.yml`**, `environment:` blocks, `Dockerfile` `ENV`/`ARG` instructions, or committed `.env` files.
+2. **Never use `environment:` to pass passwords, API keys, tokens, or private keys.** These are visible via `docker inspect` and `docker compose config`.
+3. **All sensitive values MUST go through `secrets:`** and be consumed via the `*_FILE` environment variable convention (e.g. `POSTGRES_PASSWORD_FILE`) or by reading `/run/secrets/<name>` in the container entrypoint.
+4. **Secret source files must be git-ignored.** The `secrets/` directory (or wherever plaintext secret files live) must be in `.gitignore`.
+5. **Set file permissions on secret files to `600`** (`chmod 600`). Never `644` or world-readable.
+6. **Do not log secrets.** No `echo`, `printenv`, or debug output that could reveal `/run/secrets/*` contents.
+7. **No `docker compose config` output in CI logs** if it could render secret values — though with `secrets:` the values are not rendered, still avoid dumping full config unnecessarily.
+
+## Canonical Pattern
+
+### Directory layout
+
+```
+.
+├── docker-compose.yml
+├── .gitignore              # must ignore secrets/
+├── secrets/                # git-ignored, chmod 700
+│   └── db_password.txt     # chmod 600, no trailing newline
+└── ...
+```
+
+### `docker-compose.yml` template
+
+```yaml
+services:
+  db:
+    image: postgres:16
+    environment:
+      # ONLY the file path — never the secret value itself
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+
+secrets:
+  db_password:
+    file: ./secrets/db_password.txt
+```
+
+### `.gitignore` requirement
+
+```
+secrets/
+.env
+.env.*
+!.env.example
+```
+
+If an `.env.example` exists, it must contain only placeholder values and variable names, never real secrets.
+
+## Creating Secret Files
+
+```bash
+mkdir -p secrets && chmod 700 secrets
+printf '%s' 'your_strong_password' > secrets/db_password.txt   # no trailing newline
+chmod 600 secrets/db_password.txt
+```
+
+Use `printf '%s'` (not `echo`) to avoid a trailing newline corrupting passwords.
+
+## Consuming Secrets in Containers
+
+- **Preferred:** official images that support `*_FILE` env vars (`postgres`, `mysql`, `mariadb`, `wordpress`, etc.). Pass `FOO_FILE=/run/secrets/foo`.
+- **Custom images:** read `/run/secrets/<name>` in the entrypoint, e.g.:
+  ```bash
+  export DB_PASSWORD="$(cat /run/secrets/db_password)"
+  ```
+  Prefer not to re-export into the environment when avoidable; pass via CLI flags or config files instead.
+
+## When Editing This Repo
+
+- Adding a new service that needs a credential? Add a corresponding entry under top-level `secrets:` and mount it; do **not** add a password to `environment:`.
+- Reviewing a diff: reject any change that introduces a plaintext secret into a tracked file, `environment:`, or `Dockerfile`.
+- Adding documentation: never include real secret values in examples — use placeholders like `<your_password>`.
+- Do not "fix" the `_FILE` pattern by switching back to direct environment variables. That is a regression, not an improvement.
+
+## What NOT to Do
+
+| ❌ Do not | ✅ Do instead |
+|---|---|
+| `environment: { DB_PASSWORD: hunter2 }` | `environment: { DB_PASSWORD_FILE: /run/secrets/db_password }` + `secrets:` |
+| Commit `.env` with real values | Git-ignore `.env`; ship `.env.example` with placeholders |
+| `chmod 644 secrets/db_password.txt` | `chmod 600 secrets/db_password.txt` |
+| `echo "pass" > file` | `printf '%s' "pass" > file` (no newline) |
+| Log `cat /run/secrets/*` | Keep secrets out of logs entirely |
+| Use Swarm-only `external: true` secrets locally | Use the `file:` driver for local Compose |
+
+## Limitations to Acknowledge
+
+- Docker Compose `secrets` (non-Swarm) mount files into `/run/secrets/` but **do not encrypt at rest** — the host file is the trust boundary. Protect it with filesystem permissions and `.gitignore`.
+- Anyone with access to the Docker daemon can exec into a container and read `/run/secrets/*`. Secret isolation requires Swarm/Kubernetes secret managers or external vaults.
+- For multi-host or production deployments, consider external secret stores (Vault, AWS Secrets Manager, SOPS) to populate the secret files at deploy time.

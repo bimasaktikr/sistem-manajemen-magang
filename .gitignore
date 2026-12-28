@@ -4,6 +4,9 @@
 !.env.example
 !.env.loadtest.example
 
+# Docker Compose secrets
+secrets/
+
 # Load test output
 tests/load/results/
 
