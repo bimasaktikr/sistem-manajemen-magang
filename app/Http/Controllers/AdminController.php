@@ -660,6 +660,49 @@ class AdminController extends Controller
         return back()->with('success', 'Pendaftaran magang telah ditolak dan kuota tidak terpakai.');
     }
 
+    public function cancelRejectPendaftaran(Request $request, $id)
+    {
+        $pendaftaran = InternshipApplication::with('divisi')->findOrFail($id);
+
+        $currentUser = Auth::user();
+        if ($currentUser && $currentUser->role === 'pegawai') {
+            $pegawaiProfile = $currentUser->pegawaiProfile;
+            if ($pegawaiProfile && $pegawaiProfile->divisi_id && (int)$pendaftaran->divisi_id !== (int)$pegawaiProfile->divisi_id) {
+                $errMsg = "Akses Ditolak: Anda bertugas pada Divisi " . ($pegawaiProfile->divisi->nama_divisi ?? 'Khusus') . " dan hanya berhak mengelola pendaftar untuk divisi tersebut.";
+                LogHelper::fail($request, 'Batal Tolak Pendaftaran Ditolak (Bukan Divisi Pegawai)', "Pegawai {$currentUser->username} mencoba membatalkan penolakan pendaftaran ID #{$id} di luar divisinya.");
+                if ($request->ajax() || $request->wantsJson()) {
+                    return response()->json(['success' => false, 'message' => $errMsg], 422);
+                }
+                return back()->with('error', $errMsg);
+            }
+        }
+
+        if ($pendaftaran->status !== 'rejected') {
+            $errMsg = 'Hanya pendaftaran berstatus ditolak yang penolakannya dapat dibatalkan.';
+            LogHelper::fail($request, 'Batal Tolak Pendaftaran Gagal', "Pendaftaran ID #{$pendaftaran->id} berstatus {$pendaftaran->status}, bukan rejected.");
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $errMsg], 422);
+            }
+            return back()->with('error', $errMsg);
+        }
+
+        $pendaftaran->update([
+            'status' => 'pending',
+            'admin_note' => null,
+            'approved_by' => null,
+            'approved_at' => null,
+        ]);
+
+        $msg = 'Penolakan pendaftaran magang dibatalkan. Status pendaftaran kembali menjadi Menunggu.';
+        LogHelper::success($request, 'Batal Tolak Pendaftaran Berhasil', "Pengguna " . ($currentUser?->username ?? 'system') . " membatalkan penolakan pendaftaran magang ID #{$pendaftaran->id}. Status kembali menjadi menunggu.");
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json(['success' => true, 'message' => $msg]);
+        }
+
+        return back()->with('success', $msg);
+    }
+
     public function bulkApprovePendaftaran(Request $request)
     {
         $validator = Validator::make($request->all(), [

@@ -72,6 +72,7 @@ Route::middleware(['auth', 'role:admin,pegawai'])->group(function () {
     Route::post('/pendaftaran/bulk-reject', [AdminController::class, 'bulkRejectPendaftaran'])->name('admin.pendaftaran.bulk_reject');
     Route::post('/pendaftaran/{id}/approve', [AdminController::class, 'approvePendaftaran'])->name('admin.pendaftaran.approve');
     Route::post('/pendaftaran/{id}/reject', [AdminController::class, 'rejectPendaftaran'])->name('admin.pendaftaran.reject');
+    Route::post('/pendaftaran/{id}/cancel-reject', [AdminController::class, 'cancelRejectPendaftaran'])->name('admin.pendaftaran.cancel_reject');
     Route::post('/pendaftaran/{id}/reschedule', [AdminController::class, 'reschedulePendaftaran'])->name('admin.pendaftaran.reschedule');
     Route::post('/pendaftaran/{id}/approve-undur-diri', [AdminController::class, 'approveResignation'])->name('admin.pendaftaran.approve_undur_diri');
     Route::post('/pendaftaran/{id}/reject-undur-diri', [AdminController::class, 'rejectResignation'])->name('admin.pendaftaran.reject_undur_diri');
@@ -80,6 +81,7 @@ Route::middleware(['auth', 'role:admin,pegawai'])->group(function () {
     Route::post('/pegawai/siswa/{id}/berhentikan', [AdminController::class, 'berhentikanSiswa'])->name('pegawai.siswa.berhentikan');
     Route::post('/admin/pendaftaran/{id}/approve', [AdminController::class, 'approvePendaftaran']);
     Route::post('/admin/pendaftaran/{id}/reject', [AdminController::class, 'rejectPendaftaran']);
+    Route::post('/admin/pendaftaran/{id}/cancel-reject', [AdminController::class, 'cancelRejectPendaftaran']);
     Route::post('/admin/pendaftaran/{id}/reschedule', [AdminController::class, 'reschedulePendaftaran']);
 
     // Ubah Tanggal Selesai / Periode Magang Siswa (Admin & Pegawai)

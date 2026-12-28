@@ -3167,6 +3167,7 @@
                         </button>
                     `;
                 } else if (item.status === 'approved') {
+                    const titleText = isKelompok ? (groupName || 'Kelompok') : leaderName;
                     footerEl.innerHTML = `
                         <div class="flex items-center gap-2">
                             <button type="button" onclick="closeModal('pendaftaranDetailModal'); openTerminatePendaftaranModal(${item.id}, '${titleText.replace(/'/g, "\\'")}')"
@@ -3177,6 +3178,21 @@
                         </div>
                         <button type="button" onclick="closeModal('pendaftaranDetailModal')"
                             class="px-4 py-2 rounded-lg border border-gray-200 text-gray-700 text-xs font-medium hover:bg-gray-50 transition">
+                            Tutup
+                        </button>
+                    `;
+                } else if (item.status === 'rejected') {
+                    const titleText = isKelompok ? (groupName || 'Kelompok') : leaderName;
+                    footerEl.innerHTML = `
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="confirmCancelRejectPendaftaran(${item.id}, '${titleText.replace(/'/g, "\\'")}', this)"
+                                class="cursor-pointer px-3.5 py-2 border border-amber-200 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold text-xs transition flex items-center gap-1.5 shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600">
+                                <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+                                <span>Batalkan Penolakan</span>
+                            </button>
+                        </div>
+                        <button type="button" onclick="closeModal('pendaftaranDetailModal')"
+                            class="cursor-pointer px-4 py-2 rounded-lg border border-gray-200 text-gray-700 text-xs font-medium hover:bg-gray-50 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900">
                             Tutup
                         </button>
                     `;
@@ -3549,6 +3565,47 @@
             if (catatanEl) catatanEl.value = '';
             showModal('pendaftaranRejectModal');
             if (catatanEl) setTimeout(() => catatanEl.focus(), 50);
+        }
+
+        async function confirmCancelRejectPendaftaran(id, titleText, btnEl) {
+            const label = titleText || 'pendaftaran ini';
+            if (!confirm(`Batalkan penolakan untuk ${label}? Status pendaftaran akan kembali menjadi Menunggu.`)) {
+                return;
+            }
+
+            const originalHtml = btnEl ? btnEl.innerHTML : '';
+            if (btnEl) {
+                btnEl.disabled = true;
+                btnEl.classList.add('opacity-70', 'cursor-not-allowed');
+                btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> <span>Memproses...</span>';
+            }
+
+            try {
+                const response = await fetch(`/pendaftaran/${id}/cancel-reject`, {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json'
+                    }
+                });
+                const data = await response.json().catch(() => ({}));
+
+                if (response.ok && data.success !== false) {
+                    window.location.reload();
+                    return;
+                }
+
+                alert(data.message || 'Gagal membatalkan penolakan pendaftaran.');
+            } catch (err) {
+                alert('Terjadi kesalahan jaringan saat membatalkan penolakan.');
+            } finally {
+                if (btnEl) {
+                    btnEl.disabled = false;
+                    btnEl.classList.remove('opacity-70', 'cursor-not-allowed');
+                    btnEl.innerHTML = originalHtml;
+                }
+            }
         }
 
         // 7. Detail Presensi Siswa Modal

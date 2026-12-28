@@ -1479,15 +1479,21 @@
                         @foreach($historyMagang as $hIndex => $hist)
                         <div class="card p-6 bg-white space-y-5 border border-gray-100 hover:border-gray-200 transition shadow-2xs">
                             @if($hist->status === 'rejected')
-                            <!-- Notifikasi Penolakan Pendaftaran (Hanya kalimat penolakan) -->
-                            <div class="p-4 bg-rose-50 border border-rose-200 rounded-2xl space-y-1.5 text-xs text-rose-950">
+                            <!-- Notifikasi Penolakan Pendaftaran -->
+                            <div class="p-4 bg-rose-50 border border-rose-200 rounded-2xl space-y-2.5 text-xs text-rose-950">
                                 <div class="flex items-center gap-2 font-bold text-rose-900">
-                                    <i class="fa-solid fa-circle-xmark text-rose-600"></i>
+                                    <i class="fa-solid fa-circle-xmark text-rose-600" aria-hidden="true"></i>
                                     <span>Permohonan Pendaftaran Magang Ditolak</span>
                                 </div>
                                 <p class="text-[11px] text-rose-800 leading-relaxed">
                                     Mohon maaf, pengajuan pendaftaran magang Anda pada divisi <strong>{{ $hist->divisi?->nama_divisi ?? 'Divisi BPS' }}</strong> untuk periode <strong>{{ $hist->tanggal_mulai ? $hist->tanggal_mulai->translatedFormat('d F Y') : '-' }} - {{ $hist->tanggal_selesai ? $hist->tanggal_selesai->translatedFormat('d F Y') : '-' }}</strong> ini belum dapat disetujui, Anda dapat mengajukan pendaftaran baru melalui tombol <strong>Daftar Magang Baru</strong>.
                                 </p>
+                                @if($hist->admin_note || $hist->catatan_admin)
+                                <div class="p-3 bg-white/90 rounded-xl border border-rose-100 space-y-1">
+                                    <strong class="text-rose-900 text-[11px] block">Alasan Penolakan:</strong>
+                                    <p class="text-xs text-rose-800 leading-relaxed">{{ $hist->admin_note ?: $hist->catatan_admin }}</p>
+                                </div>
+                                @endif
                             </div>
                             @else
                             <!-- Card Header -->
