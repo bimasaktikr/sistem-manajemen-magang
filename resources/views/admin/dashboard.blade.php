@@ -541,6 +541,20 @@
                             </div>
 
                             <div class="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+                                <!-- Search Calon Pendaftar -->
+                                <div class="relative flex items-center bg-[#f3f4f6] px-2.5 py-1 rounded-lg text-xs border border-gray-200/60 shadow-2xs w-full sm:w-56 focus-within:bg-white focus-within:border-gray-300 transition">
+                                    <i class="fa-solid fa-magnifying-glass text-gray-400 text-[11px] mr-2 shrink-0" aria-hidden="true"></i>
+                                    <input type="text" id="searchPendaftaranInput" oninput="applyPendaftaranFilters()"
+                                        placeholder="Cari nama, kelompok, kampus..."
+                                        aria-label="Cari calon pendaftar"
+                                        class="w-full bg-transparent border-none text-xs text-gray-800 placeholder-gray-400 outline-none py-0.5 pr-5">
+                                    <button type="button" id="btnClearSearchPendaftaran" onclick="clearSearchPendaftaran()"
+                                        title="Hapus pencarian" aria-label="Hapus pencarian"
+                                        class="hidden absolute right-2 text-gray-400 hover:text-gray-700 transition cursor-pointer">
+                                        <i class="fa-solid fa-xmark text-[11px]" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+
                                 <!-- Filter Divisi Dropdown -->
                                 <div class="flex items-center gap-1.5 bg-[#f3f4f6] px-2.5 py-1 rounded-lg text-xs font-medium border border-gray-200/60 shadow-2xs">
                                     <i class="fa-solid fa-sitemap text-teal-600 text-[11px]"></i>
@@ -637,7 +651,17 @@
                                 </thead>
                                 <tbody class="divide-y divide-gray-100">
                                     @forelse ($pendaftarans as $p)
-                                    <tr class="hover:bg-gray-50/70 transition-colors row-pendaftaran" data-status="{{ $p->status }}" data-divisi-id="{{ $p->divisi_id }}">
+                                    @php
+                                        $searchIndex = strtolower(trim(implode(' ', array_filter([
+                                            $p->nama_kelompok,
+                                            $p->ketua->username ?? '',
+                                            $p->divisi->nama_divisi ?? '',
+                                            $p->anggotas->pluck('nama_lengkap')->filter()->join(' '),
+                                            $p->anggotas->pluck('asal_univ')->filter()->join(' '),
+                                            $p->anggotas->pluck('jurusan')->filter()->join(' '),
+                                        ]))));
+                                    @endphp
+                                    <tr class="hover:bg-gray-50/70 transition-colors row-pendaftaran" data-status="{{ $p->status }}" data-divisi-id="{{ $p->divisi_id }}" data-search="{{ $searchIndex }}">
                                         <td data-label="Pilih" class="px-4 py-4 text-center">
                                             @if(in_array($p->status, ['pending', 'rescheduled']))
                                                 <input type="checkbox" value="{{ $p->id }}" onchange="updateBulkPendaftaranBar()"
@@ -757,6 +781,13 @@
                                         </td>
                                     </tr>
                                     @endforelse
+                                    <tr id="pendaftaranNoResultRow" class="hidden">
+                                        <td colspan="7" class="px-6 py-10 text-center text-gray-400">
+                                            <i class="fa-solid fa-magnifying-glass text-2xl mb-2 text-gray-300 block"></i>
+                                            <p class="font-semibold text-sm text-gray-600">Calon pendaftar tidak ditemukan</p>
+                                            <p class="text-xs text-gray-400 mt-0.5">Coba ubah kata kunci pencarian, filter divisi, atau tab status.</p>
+                                        </td>
+                                    </tr>
                                 </tbody>
                             </table>
                         </div>
@@ -2696,25 +2727,51 @@
             applyPendaftaranFilters();
         }
 
+        function clearSearchPendaftaran() {
+            const input = document.getElementById('searchPendaftaranInput');
+            if (input) {
+                input.value = '';
+                input.focus();
+            }
+            applyPendaftaranFilters();
+        }
+
         function applyPendaftaranFilters() {
             const divisiSelect = document.getElementById('filterPendaftaranDivisi');
             const selectedDivisi = divisiSelect ? divisiSelect.value : 'semua';
+            const searchInput = document.getElementById('searchPendaftaranInput');
+            const searchTerm = searchInput ? searchInput.value.toLowerCase().trim() : '';
+            const clearBtn = document.getElementById('btnClearSearchPendaftaran');
+            if (clearBtn) {
+                clearBtn.classList.toggle('hidden', searchTerm.length === 0);
+            }
 
-            document.querySelectorAll('.row-pendaftaran').forEach(row => {
+            const rows = document.querySelectorAll('.row-pendaftaran');
+            let visibleCount = 0;
+
+            rows.forEach(row => {
                 const rowStatus = row.getAttribute('data-status');
                 const rowDivisi = row.getAttribute('data-divisi-id');
+                const rowSearch = (row.getAttribute('data-search') || row.textContent || '').toLowerCase();
 
                 const matchStatus = (currentPendaftaranStatus === 'semua' || rowStatus === currentPendaftaranStatus);
                 const matchDivisi = (selectedDivisi === 'semua' || rowDivisi === selectedDivisi);
+                const matchSearch = (!searchTerm || rowSearch.includes(searchTerm));
 
-                if (matchStatus && matchDivisi) {
+                if (matchStatus && matchDivisi && matchSearch) {
                     row.classList.remove('hidden');
+                    visibleCount++;
                 } else {
                     row.classList.add('hidden');
                     const cb = row.querySelector('.bulk-pendaftaran-cb');
                     if (cb) cb.checked = false;
                 }
             });
+
+            const noResultRow = document.getElementById('pendaftaranNoResultRow');
+            if (noResultRow) {
+                noResultRow.classList.toggle('hidden', !(rows.length > 0 && visibleCount === 0));
+            }
             updateBulkPendaftaranBar();
         }
 

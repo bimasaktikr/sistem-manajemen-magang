@@ -543,40 +543,56 @@
                                 </p>
                             </div>
 
-                            <!-- Filter status tabs -->
-                            <div class="flex items-center gap-1.5 overflow-x-auto text-xs font-medium">
-                                <button onclick="filterPendaftaranTable('all')" id="btn-filter-pendaftaran-all"
-                                    class="filter-pendaftaran-btn px-3 py-1 rounded-md bg-gray-100 text-gray-900 font-semibold transition">
-                                    Semua ({{ $pendaftarans->count() }})
-                                </button>
-                                <button onclick="filterPendaftaranTable('pending')" id="btn-filter-pendaftaran-pending"
-                                    class="filter-pendaftaran-btn px-3 py-1 rounded-md text-gray-600 hover:text-black transition">
-                                    Menunggu ({{ $pendingCount }})
-                                </button>
-                                <button onclick="filterPendaftaranTable('rescheduled')" id="btn-filter-pendaftaran-rescheduled"
-                                    class="filter-pendaftaran-btn px-3 py-1 rounded-md text-gray-600 hover:text-black transition">
-                                    Revisi Jadwal ({{ $pendaftarans->where('status', 'rescheduled')->count() }})
-                                </button>
-                                <button onclick="filterPendaftaranTable('approved')" id="btn-filter-pendaftaran-approved"
-                                    class="filter-pendaftaran-btn px-3 py-1 rounded-md text-gray-600 hover:text-black transition">
-                                    Disetujui ({{ $pendaftarans->where('status', 'approved')->count() }})
-                                </button>
-                                <button onclick="filterPendaftaranTable('rejected')" id="btn-filter-pendaftaran-rejected"
-                                    class="filter-pendaftaran-btn px-3 py-1 rounded-md text-gray-600 hover:text-black transition">
-                                    Ditolak ({{ $pendaftarans->where('status', 'rejected')->count() }})
-                                </button>
-                                <button onclick="filterPendaftaranTable('cancelled')" id="btn-filter-pendaftaran-cancelled"
-                                    class="filter-pendaftaran-btn px-3 py-1 rounded-md text-gray-600 hover:text-black transition">
-                                    Dibatalkan ({{ $pendaftarans->where('status', 'cancelled')->count() }})
-                                </button>
-                                <button onclick="filterPendaftaranTable('resignation_requested')" id="btn-filter-pendaftaran-resignation_requested"
-                                    class="filter-pendaftaran-btn px-3 py-1 rounded-md text-gray-600 hover:text-black transition">
-                                    Undur Diri ({{ $pendaftarans->where('status', 'resignation_requested')->count() }})
-                                </button>
-                                <button onclick="filterPendaftaranTable('resigned')" id="btn-filter-pendaftaran-resigned"
-                                    class="filter-pendaftaran-btn px-3 py-1 rounded-md text-gray-600 hover:text-black transition">
-                                    Mengundurkan Diri ({{ $pendaftarans->where('status', 'resigned')->count() }})
-                                </button>
+                            <div class="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+                                <!-- Search Calon Pendaftar -->
+                                <div class="relative flex items-center bg-[#f3f4f6] px-2.5 py-1 rounded-lg text-xs border border-gray-200/60 shadow-2xs w-full sm:w-56 focus-within:bg-white focus-within:border-gray-300 transition">
+                                    <i class="fa-solid fa-magnifying-glass text-gray-400 text-[11px] mr-2 shrink-0" aria-hidden="true"></i>
+                                    <input type="text" id="searchPendaftaranInput" oninput="applyPendaftaranFilters()"
+                                        placeholder="Cari nama, kelompok, kampus..."
+                                        aria-label="Cari calon pendaftar"
+                                        class="w-full bg-transparent border-none text-xs text-gray-800 placeholder-gray-400 outline-none py-0.5 pr-5">
+                                    <button type="button" id="btnClearSearchPendaftaran" onclick="clearSearchPendaftaran()"
+                                        title="Hapus pencarian" aria-label="Hapus pencarian"
+                                        class="hidden absolute right-2 text-gray-400 hover:text-gray-700 transition cursor-pointer">
+                                        <i class="fa-solid fa-xmark text-[11px]" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+
+                                <!-- Filter status tabs -->
+                                <div class="flex items-center gap-1.5 overflow-x-auto text-xs font-medium">
+                                    <button onclick="filterPendaftaranTable('all')" id="btn-filter-pendaftaran-all"
+                                        class="filter-pendaftaran-btn px-3 py-1 rounded-md bg-gray-100 text-gray-900 font-semibold transition">
+                                        Semua ({{ $pendaftarans->count() }})
+                                    </button>
+                                    <button onclick="filterPendaftaranTable('pending')" id="btn-filter-pendaftaran-pending"
+                                        class="filter-pendaftaran-btn px-3 py-1 rounded-md text-gray-600 hover:text-black transition">
+                                        Menunggu ({{ $pendingCount }})
+                                    </button>
+                                    <button onclick="filterPendaftaranTable('rescheduled')" id="btn-filter-pendaftaran-rescheduled"
+                                        class="filter-pendaftaran-btn px-3 py-1 rounded-md text-gray-600 hover:text-black transition">
+                                        Revisi Jadwal ({{ $pendaftarans->where('status', 'rescheduled')->count() }})
+                                    </button>
+                                    <button onclick="filterPendaftaranTable('approved')" id="btn-filter-pendaftaran-approved"
+                                        class="filter-pendaftaran-btn px-3 py-1 rounded-md text-gray-600 hover:text-black transition">
+                                        Disetujui ({{ $pendaftarans->where('status', 'approved')->count() }})
+                                    </button>
+                                    <button onclick="filterPendaftaranTable('rejected')" id="btn-filter-pendaftaran-rejected"
+                                        class="filter-pendaftaran-btn px-3 py-1 rounded-md text-gray-600 hover:text-black transition">
+                                        Ditolak ({{ $pendaftarans->where('status', 'rejected')->count() }})
+                                    </button>
+                                    <button onclick="filterPendaftaranTable('cancelled')" id="btn-filter-pendaftaran-cancelled"
+                                        class="filter-pendaftaran-btn px-3 py-1 rounded-md text-gray-600 hover:text-black transition">
+                                        Dibatalkan ({{ $pendaftarans->where('status', 'cancelled')->count() }})
+                                    </button>
+                                    <button onclick="filterPendaftaranTable('resignation_requested')" id="btn-filter-pendaftaran-resignation_requested"
+                                        class="filter-pendaftaran-btn px-3 py-1 rounded-md text-gray-600 hover:text-black transition">
+                                        Undur Diri ({{ $pendaftarans->where('status', 'resignation_requested')->count() }})
+                                    </button>
+                                    <button onclick="filterPendaftaranTable('resigned')" id="btn-filter-pendaftaran-resigned"
+                                        class="filter-pendaftaran-btn px-3 py-1 rounded-md text-gray-600 hover:text-black transition">
+                                        Mengundurkan Diri ({{ $pendaftarans->where('status', 'resigned')->count() }})
+                                    </button>
+                                </div>
                             </div>
                         </div>
 
@@ -623,7 +639,17 @@
                                 </thead>
                                 <tbody class="divide-y divide-gray-100">
                                     @forelse ($pendaftarans as $p)
-                                    <tr class="hover:bg-gray-50/70 transition-colors row-pendaftaran search-row" data-status="{{ $p->status }}">
+                                    @php
+                                        $searchIndex = strtolower(trim(implode(' ', array_filter([
+                                            $p->nama_kelompok,
+                                            $p->ketua->username ?? '',
+                                            $p->divisi->nama_divisi ?? '',
+                                            $p->anggotas->pluck('nama_lengkap')->filter()->join(' '),
+                                            $p->anggotas->pluck('asal_univ')->filter()->join(' '),
+                                            $p->anggotas->pluck('jurusan')->filter()->join(' '),
+                                        ]))));
+                                    @endphp
+                                    <tr class="hover:bg-gray-50/70 transition-colors row-pendaftaran search-row" data-status="{{ $p->status }}" data-search="{{ $searchIndex }}">
                                         <td data-label="Pilih" class="px-4 py-4 text-center">
                                             @if(in_array($p->status, ['pending', 'rescheduled']))
                                                 <input type="checkbox" value="{{ $p->id }}" onchange="updateBulkPendaftaranBar()"
@@ -735,6 +761,13 @@
                                         </td>
                                     </tr>
                                     @endforelse
+                                    <tr id="pendaftaranNoResultRow" class="hidden">
+                                        <td colspan="6" class="px-6 py-10 text-center text-gray-400">
+                                            <i class="fa-solid fa-magnifying-glass text-2xl mb-2 text-gray-300 block"></i>
+                                            <p class="font-semibold text-sm text-gray-600">Calon pendaftar tidak ditemukan</p>
+                                            <p class="text-xs text-gray-400 mt-0.5">Coba ubah kata kunci pencarian atau tab status.</p>
+                                        </td>
+                                    </tr>
                                 </tbody>
                             </table>
                         </div>
@@ -2718,8 +2751,11 @@
             });
         }
 
-        // 5. Pendaftaran Filter Tab
+        // 5. Pendaftaran Filter Tab & Search
+        let currentPendaftaranStatus = 'all';
+
         function filterPendaftaranTable(status) {
+            currentPendaftaranStatus = status;
             document.querySelectorAll('.filter-pendaftaran-btn').forEach(btn => {
                 btn.className = 'filter-pendaftaran-btn px-3 py-1 rounded-md text-gray-600 hover:text-black transition';
             });
@@ -2728,17 +2764,50 @@
                 activeBtn.className = 'filter-pendaftaran-btn px-3 py-1 rounded-md bg-gray-100 text-gray-900 font-semibold transition';
             }
 
+            applyPendaftaranFilters();
+        }
+
+        function clearSearchPendaftaran() {
+            const input = document.getElementById('searchPendaftaranInput');
+            if (input) {
+                input.value = '';
+                input.focus();
+            }
+            applyPendaftaranFilters();
+        }
+
+        function applyPendaftaranFilters() {
+            const searchInput = document.getElementById('searchPendaftaranInput');
+            const searchTerm = searchInput ? searchInput.value.toLowerCase().trim() : '';
+            const clearBtn = document.getElementById('btnClearSearchPendaftaran');
+            if (clearBtn) {
+                clearBtn.classList.toggle('hidden', searchTerm.length === 0);
+            }
+
             const rows = document.querySelectorAll('.row-pendaftaran');
+            let visibleCount = 0;
+
             rows.forEach(row => {
                 const rowStatus = row.getAttribute('data-status');
-                if (status === 'all' || rowStatus === status) {
+                const rowSearch = (row.getAttribute('data-search') || row.textContent || '').toLowerCase();
+
+                const matchStatus = (currentPendaftaranStatus === 'all' || rowStatus === currentPendaftaranStatus);
+                const matchSearch = (!searchTerm || rowSearch.includes(searchTerm));
+
+                if (matchStatus && matchSearch) {
                     row.style.display = '';
+                    visibleCount++;
                 } else {
                     row.style.display = 'none';
                     const cb = row.querySelector('.bulk-pendaftaran-cb');
                     if (cb) cb.checked = false;
                 }
             });
+
+            const noResultRow = document.getElementById('pendaftaranNoResultRow');
+            if (noResultRow) {
+                noResultRow.classList.toggle('hidden', !(rows.length > 0 && visibleCount === 0));
+            }
             updateBulkPendaftaranBar();
         }
 
