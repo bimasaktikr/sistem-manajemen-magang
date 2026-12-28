@@ -38,6 +38,10 @@ class AdminController extends Controller
             $q->where('status', 'approved');
         }])->orderBy('name')->get();
 
+        foreach ($divisis as $divisi) {
+            $divisi->quota_summary = $divisi->getQuotaScheduleSummary();
+        }
+
         $pendaftarans = InternshipApplication::with(['divisi', 'division', 'anggotas.user', 'members.user', 'ketua', 'leader'])
             ->latest()
             ->get();
