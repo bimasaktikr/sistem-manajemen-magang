@@ -218,17 +218,19 @@ class ApprovalWorkflowTest extends TestCase
         $this->assertDatabaseCount('student_profiles', 0);
     }
 
-    public function test_rejecting_uses_a_default_note_when_none_is_given(): void
+    public function test_rejecting_requires_a_manual_reason_and_does_not_use_a_system_template(): void
     {
         $admin = User::factory()->admin()->create();
         $application = $this->applicationWithLeader();
 
         $this->actingAs($admin)
-            ->postJson("/pendaftaran/{$application->id}/reject")
-            ->assertOk();
+            ->postJson("/pendaftaran/{$application->id}/reject", [])
+            ->assertUnprocessable()
+            ->assertJsonPath('success', false)
+            ->assertJsonValidationErrors('catatan_admin');
 
-        $this->assertNotNull($application->fresh()->admin_note);
-        $this->assertSame('rejected', $application->fresh()->status);
+        $this->assertSame('pending', $application->fresh()->status);
+        $this->assertNull($application->fresh()->admin_note);
     }
 
     public function test_rejecting_validates_the_note_length(): void
@@ -255,7 +257,9 @@ class ApprovalWorkflowTest extends TestCase
         $application = $this->applicationWithLeader(['division_id' => $otherDivision->id]);
 
         $this->actingAs($employee->user)
-            ->postJson("/pendaftaran/{$application->id}/reject")
+            ->postJson("/pendaftaran/{$application->id}/reject", [
+                'catatan_admin' => 'Berkas tidak sesuai dengan kebutuhan divisi.',
+            ])
             ->assertStatus(422)
             ->assertJsonPath('success', false);
 

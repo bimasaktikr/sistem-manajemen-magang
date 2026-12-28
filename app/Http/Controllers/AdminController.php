@@ -611,7 +611,11 @@ class AdminController extends Controller
     public function rejectPendaftaran(Request $request, $id)
     {
         $validator = Validator::make($request->all(), [
-            'catatan_admin' => 'nullable|string|max:500',
+            'catatan_admin' => 'required|string|min:3|max:500',
+        ], [
+            'catatan_admin.required' => 'Alasan penolakan wajib diisi.',
+            'catatan_admin.min' => 'Alasan penolakan minimal 3 karakter.',
+            'catatan_admin.max' => 'Alasan penolakan maksimal 500 karakter.',
         ]);
 
         if ($validator->fails()) {
@@ -619,7 +623,7 @@ class AdminController extends Controller
             if ($request->ajax() || $request->wantsJson()) {
                 return response()->json(['success' => false, 'errors' => $validator->errors(), 'message' => $validator->errors()->first()], 422);
             }
-            return back()->withErrors($validator)->withInput();
+            return back()->withErrors($validator)->withInput()->with('modal_error_target', 'pendaftaranRejectModal');
         }
 
         $pendaftaran = InternshipApplication::with('divisi')->findOrFail($id);
@@ -638,15 +642,16 @@ class AdminController extends Controller
         }
 
         $adminId = Auth::user() ? Auth::user()->id : null;
+        $reason = trim($request->input('catatan_admin'));
 
         $pendaftaran->update([
             'status' => 'rejected',
-            'admin_note' => $request->catatan_admin ?: 'Mohon maaf, kuota penuh atau kualifikasi berkas belum memenuhi persyaratan.',
+            'admin_note' => $reason,
             'approved_by' => $adminId,
             'approved_at' => now(),
         ]);
 
-        LogHelper::success($request, 'Reject Pendaftaran Magang Berhasil', "Pengguna " . Auth::user()->username . " menolak pendaftaran magang ID #{$pendaftaran->id}. Catatan: " . ($request->catatan_admin ?: 'Kualifikasi belum sesuai'));
+        LogHelper::success($request, 'Reject Pendaftaran Magang Berhasil', "Pengguna " . Auth::user()->username . " menolak pendaftaran magang ID #{$pendaftaran->id}. Catatan: {$reason}");
 
         if ($request->ajax() || $request->wantsJson()) {
             return response()->json(['success' => true, 'message' => 'Pendaftaran magang telah ditolak dan kuota tidak terpakai.']);
