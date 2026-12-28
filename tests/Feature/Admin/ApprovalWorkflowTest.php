@@ -266,6 +266,82 @@ class ApprovalWorkflowTest extends TestCase
         $this->assertSame('pending', $application->fresh()->status);
     }
 
+    public function test_admin_can_cancel_a_rejection_and_return_status_to_pending(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $application = $this->applicationWithLeader([
+            'status' => 'rejected',
+            'admin_note' => 'Berkas belum lengkap.',
+            'approved_by' => $admin->id,
+            'approved_at' => now(),
+        ]);
+
+        $this->actingAs($admin)
+            ->postJson("/pendaftaran/{$application->id}/cancel-reject")
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $application->refresh();
+        $this->assertSame('pending', $application->status);
+        $this->assertNull($application->admin_note);
+        $this->assertNull($application->approved_by);
+        $this->assertNull($application->approved_at);
+    }
+
+    public function test_staff_can_cancel_a_rejection_in_their_own_division(): void
+    {
+        $division = Division::factory()->create();
+        $employee = EmployeeProfile::factory()->create(['division_id' => $division->id]);
+        $application = $this->applicationWithLeader([
+            'division_id' => $division->id,
+            'status' => 'rejected',
+            'admin_note' => 'Salah klik tolak.',
+            'approved_by' => $employee->user->id,
+            'approved_at' => now(),
+        ]);
+
+        $this->actingAs($employee->user)
+            ->postJson("/pendaftaran/{$application->id}/cancel-reject")
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $application->refresh();
+        $this->assertSame('pending', $application->status);
+        $this->assertNull($application->admin_note);
+    }
+
+    public function test_staff_cannot_cancel_a_rejection_of_another_division(): void
+    {
+        $ownDivision = Division::factory()->create();
+        $otherDivision = Division::factory()->create();
+        $employee = EmployeeProfile::factory()->create(['division_id' => $ownDivision->id]);
+        $application = $this->applicationWithLeader([
+            'division_id' => $otherDivision->id,
+            'status' => 'rejected',
+            'admin_note' => 'Berkas belum sesuai.',
+        ]);
+
+        $this->actingAs($employee->user)
+            ->postJson("/pendaftaran/{$application->id}/cancel-reject")
+            ->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        $this->assertSame('rejected', $application->fresh()->status);
+    }
+
+    public function test_cannot_cancel_rejection_for_non_rejected_application(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $application = $this->applicationWithLeader(['status' => 'pending']);
+
+        $this->actingAs($admin)
+            ->postJson("/pendaftaran/{$application->id}/cancel-reject")
+            ->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        $this->assertSame('pending', $application->fresh()->status);
+    }
+
     public function test_admin_can_reschedule_an_application(): void
     {
         $admin = User::factory()->admin()->create();
