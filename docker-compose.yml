@@ -16,7 +16,9 @@ services:
       - DB_PORT=5432
       - DB_DATABASE=magangbps
       - DB_USERNAME=magang_user
-      - DB_PASSWORD=magang_secret
+      - DB_PASSWORD_FILE=/run/secrets/db_password
+    secrets:
+      - db_password
     depends_on:
       db:
         condition: service_healthy
@@ -30,7 +32,9 @@ services:
     environment:
       POSTGRES_DB: magangbps
       POSTGRES_USER: magang_user
-      POSTGRES_PASSWORD: magang_secret
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
     ports:
       - "5432:5432"
     volumes:
@@ -64,3 +68,7 @@ networks:
 volumes:
   pg_data:
     driver: local
+
+secrets:
+  db_password:
+    file: ./secrets/db_password.txt

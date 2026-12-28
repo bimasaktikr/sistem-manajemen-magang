@@ -2,6 +2,21 @@
 
 use Illuminate\Support\Str;
 
+ $resolveDbPassword = static function (): string {
+        $candidates = array_filter([
+            env('DB_PASSWORD_FILE'),
+            '/run/app-secrets/db_password',
+            '/run/secrets/db_password',
+        ], static fn ($path) => is_string($path) && $path !== '');
+
+        foreach ($candidates as $secretFile) {
+            if (is_readable($secretFile)) {
+                return rtrim((string) file_get_contents($secretFile), "\r\n");
+            }
+        }
+
+        return (string) env('DB_PASSWORD', '');
+    };
 return [
 
     /*
@@ -50,7 +65,7 @@ return [
             'port' => env('DB_PORT', '3306'),
             'database' => env('DB_DATABASE', 'forge'),
             'username' => env('DB_USERNAME', 'forge'),
-            'password' => env('DB_PASSWORD', ''),
+            'password' => $resolveDbPassword(),
             'unix_socket' => env('DB_SOCKET', ''),
             'charset' => 'utf8mb4',
             'collation' => 'utf8mb4_unicode_ci',
@@ -70,7 +85,7 @@ return [
             'port' => env('DB_PORT', '5432'),
             'database' => env('DB_DATABASE', 'forge'),
             'username' => env('DB_USERNAME', 'forge'),
-            'password' => env('DB_PASSWORD', ''),
+            'password' => $resolveDbPassword(),
             'charset' => 'utf8',
             'prefix' => '',
             'prefix_indexes' => true,
@@ -85,7 +100,7 @@ return [
             'port' => env('DB_PORT', '1433'),
             'database' => env('DB_DATABASE', 'forge'),
             'username' => env('DB_USERNAME', 'forge'),
-            'password' => env('DB_PASSWORD', ''),
+            'password' => $resolveDbPassword(),
             'charset' => 'utf8',
             'prefix' => '',
             'prefix_indexes' => true,
