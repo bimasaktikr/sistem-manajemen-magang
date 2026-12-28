@@ -406,17 +406,10 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-16 items-center">
                 <div class="lg:col-span-1 space-y-6 text-center lg:text-left">
-                    <h2 class="text-3xl sm:text-4xl font-black text-slate-900 leading-tight tracking-tight">Kesan Alumni
-                        <br>Magang Kami.</h2>
+                    <h2 class="text-3xl sm:text-4xl font-black text-slate-900 leading-tight tracking-tight">Kesan Magang di
+                        <br>BPS Kota Malang</h2>
                     <p class="text-slate-500 font-medium">Bukan hanya kata kami, tapi kata mereka yang sudah
                         membuktikannya.</p>
-                    <div class="pt-4 flex justify-center lg:justify-start">
-                        <div class="bg-bps-50 p-6 rounded-3xl border border-bps-100 inline-block text-center">
-                            <p class="text-3xl font-black text-bps-700">4.9/5</p>
-                            <p class="text-[10px] font-black uppercase text-bps-500 tracking-widest">Kepuasan Peserta
-                            </p>
-                        </div>
-                    </div>
                 </div>
                 <div class="lg:col-span-2 space-y-6">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
@@ -427,15 +420,12 @@
                                     class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i
                                     class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i></div>
                             <p class="text-sm font-bold text-slate-700 leading-relaxed mb-6">"Saya belajar bagaimana
-                                data mentah dari survei diolah menjadi kebijakan publik. Sangat membuka wawasan saya
+                                data mentah dari survei diolah dan sangat membuka wawasan saya
                                 tentang dunia statistik pemerintah."</p>
-                            <div class="flex items-center gap-4">
-                                <div class="w-12 h-12 rounded-full bg-slate-300 overflow-hidden"><img
-                                        src="https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&q=80&w=100"
-                                        class="object-cover" alt="User"></div>
+                             <div class="flex items-center gap-4">
                                 <div>
-                                    <p class="text-sm font-bold text-slate-900">Adinda Putri</p>
-                                    <p class="text-[10px] text-slate-500 font-bold uppercase">UB Malang</p>
+                                    <p class="text-sm font-bold text-black">Mikael</p>
+                                    <p class="text-[10px] text-bps-300 font-bold uppercase">Universitas Brawijaya</p>
                                 </div>
                             </div>
                         </div>
@@ -444,15 +434,10 @@
                             <div class="flex text-amber-400 gap-1 mb-4"><i class="fa-solid fa-star"></i><i
                                     class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i
                                     class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i></div>
-                            <p class="text-sm font-bold text-slate-100 leading-relaxed mb-6">"Dashboard portalnya keren,
-                                presensi digital memudahkan banget. Kita bisa fokus ke kerjaan tanpa ribet administrasi.
-                                Sangat modern untuk kantor pemerintah!"</p>
+                            <p class="text-sm font-bold text-slate-100 leading-relaxed mb-6">"Mengerti cara kerja di Badan Pusat Statistika, mendapatkan bimbingan dari mentor, pengalaman dan portofolio yang bagus"</p>
                             <div class="flex items-center gap-4">
-                                <div class="w-12 h-12 rounded-full bg-bps-800 overflow-hidden"><img
-                                        src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=100"
-                                        class="object-cover" alt="User"></div>
                                 <div>
-                                    <p class="text-sm font-bold text-white">Fajar Sidiq</p>
+                                    <p class="text-sm font-bold text-white">Zahra Nabilah</p>
                                     <p class="text-[10px] text-bps-300 font-bold uppercase">SMKN 4 Malang</p>
                                 </div>
                             </div>

@@ -1794,27 +1794,28 @@
     </div>
 
     <!-- 8. MODAL: TOLAK PENDAFTARAN -->
-    <div id="pendaftaranRejectModal" class="modal hidden fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+    <div id="pendaftaranRejectModal" class="modal hidden fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 z-50" role="dialog" aria-modal="true" aria-labelledby="rejectModalTitle">
         <div class="modal-content-box card p-6 shadow-xl w-full max-w-md bg-white">
             <div class="flex items-center justify-between pb-4 mb-4 border-b border-gray-100">
                 <div class="flex items-center gap-2.5">
-                    <div class="w-9 h-9 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center font-bold">
+                    <div class="w-9 h-9 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center font-bold" aria-hidden="true">
                         <i class="fa-solid fa-circle-xmark"></i>
                     </div>
                     <div>
-                        <h3 class="text-sm font-bold text-gray-900">Tolak Permohonan Magang</h3>
-                        <p id="rejectModalSub" class="text-xs text-gray-400">Berikan catatan alasan kepada calon peserta</p>
+                        <h3 id="rejectModalTitle" class="text-sm font-bold text-gray-900">Tolak Permohonan Magang</h3>
+                        <p id="rejectModalSub" class="text-xs text-gray-500">Berikan catatan alasan kepada calon peserta</p>
                     </div>
                 </div>
-                <button type="button" onclick="closeModal('pendaftaranRejectModal')" class="w-7 h-7 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-black flex items-center justify-center">
-                    <i class="fa-solid fa-xmark text-sm"></i>
+                <button type="button" onclick="closeModal('pendaftaranRejectModal')" aria-label="Tutup dialog"
+                    class="cursor-pointer w-8 h-8 rounded-lg hover:bg-gray-100 text-gray-500 hover:text-black flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900">
+                    <i class="fa-solid fa-xmark text-sm" aria-hidden="true"></i>
                 </button>
             </div>
 
             <form id="formRejectPendaftaran" method="POST" class="space-y-4">
                 @csrf
                 <div class="modal-error-box {{ (isset($activeAdminModal) && $activeAdminModal === 'pendaftaranRejectModal' && ($errors->any() || session('error'))) ? '' : 'hidden' }} p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-medium flex items-start gap-2.5">
-                    <i class="fa-solid fa-circle-exclamation text-rose-600 mt-0.5 shrink-0 text-sm"></i>
+                    <i class="fa-solid fa-circle-exclamation text-rose-600 mt-0.5 shrink-0 text-sm" aria-hidden="true"></i>
                     <div class="space-y-1">
                         <div class="font-bold">Harap perbaiki kesalahan berikut:</div>
                         @if(isset($activeAdminModal) && $activeAdminModal === 'pendaftaranRejectModal' && session('error'))
@@ -1829,17 +1830,20 @@
                         @endif
                     </div>
                 </div>
-                <div class="p-3.5 bg-rose-50/70 border border-rose-200 rounded-xl text-xs text-rose-900 leading-relaxed">
-                    Apakah Anda yakin ingin menolak permohonan pendaftaran magang ini?
+                <div>
+                    <label for="rejectCatatan" class="block text-xs font-semibold text-gray-700 mb-1.5">Alasan Penolakan</label>
+                    <textarea id="rejectCatatan" name="catatan_admin" rows="3" required minlength="3" maxlength="500"
+                        placeholder="Tuliskan alasan penolakan yang akan diterima calon peserta..."
+                        class="w-full px-3 py-2 text-xs text-gray-900 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-900/15 focus:border-gray-900">{{ old('catatan_admin') }}</textarea>
                 </div>
 
                 <div class="flex justify-end gap-2 pt-3 border-t border-gray-100">
                     <button type="button" onclick="closeModal('pendaftaranRejectModal')"
-                        class="px-3.5 py-2 rounded-lg border border-gray-200 text-gray-600 text-xs font-medium hover:bg-gray-50 transition">
+                        class="cursor-pointer px-3.5 py-2.5 rounded-lg border border-gray-200 text-gray-700 text-xs font-medium hover:bg-gray-50 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900">
                         Batal
                     </button>
                     <button type="submit"
-                        class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-medium text-xs shadow-xs transition">
+                        class="cursor-pointer px-4 py-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-medium text-xs shadow-xs transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600">
                         Konfirmasi Tolak
                     </button>
                 </div>
@@ -3610,9 +3614,15 @@
             const form = document.getElementById('formRejectPendaftaran');
             form.action = `/pendaftaran/${id}/reject`;
             document.getElementById('rejectModalSub').textContent = `Pendaftaran: ${title}`;
+            const errorBox = form.querySelector('.modal-error-box');
+            if (errorBox) {
+                errorBox.classList.add('hidden');
+                errorBox.innerHTML = '';
+            }
             const catatanEl = document.getElementById('rejectCatatan');
             if (catatanEl) catatanEl.value = '';
             showModal('pendaftaranRejectModal');
+            if (catatanEl) setTimeout(() => catatanEl.focus(), 50);
         }
 
         // ================= PENGELOLAAN MASTER DIVISI =================
