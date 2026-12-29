@@ -713,7 +713,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div class="space-y-1">
                     <label class="font-bold text-gray-700 block text-[11px]">Nomor Surat Sertifikat</label>
-                    <input type="text" name="certificate_number" id="certInputCertNumber" required class="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-mono text-gray-900 focus:bg-white focus:outline-none focus:border-gray-900">
+                    <input type="text" name="certificate_number" id="certInputCertNumber" required placeholder="Contoh: B-65.1/35730/HM.340/2026" class="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-mono text-gray-900 focus:bg-white focus:outline-none focus:border-gray-900">
                 </div>
                 <div class="space-y-1">
                     <label class="font-bold text-gray-700 block text-[11px]">Predikat Penilaian</label>
@@ -732,13 +732,13 @@
                 </div>
                 <div class="space-y-1">
                     <label class="font-bold text-gray-700 block text-[11px]">Jabatan Penandatangan</label>
-                    <input type="text" name="signer_position" id="certInputSignerPos" value="Kepala BPS Kota Malang" required class="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-900 focus:bg-white focus:outline-none focus:border-gray-900">
+                    <input type="text" name="signer_position" id="certInputSignerPos" value="Kepala Badan Pusat Statistik Kota Malang" required class="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-900 focus:bg-white focus:outline-none focus:border-gray-900">
                 </div>
             </div>
 
             <div class="space-y-1">
                 <label class="font-bold text-gray-700 block text-[11px]">Nama Penandatangan / Pembimbing</label>
-                <input type="text" name="signer_name" id="certInputSignerName" value="{{ Auth::user()->name ?: 'Kepala BPS Kota Malang' }}" required class="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-900 focus:bg-white focus:outline-none focus:border-gray-900">
+                <input type="text" name="signer_name" id="certInputSignerName" value="UMAR SJAIFUDIN, M.Si." required class="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-900 focus:bg-white focus:outline-none focus:border-gray-900">
             </div>
 
             <div class="space-y-1">
@@ -1053,6 +1053,9 @@
         if (sub) sub.textContent = `${studentName} · Periode ${monthName}`;
         if (input) input.value = '';
 
+        if (modal && modal.parentElement !== document.body) {
+            document.body.appendChild(modal);
+        }
         modal?.classList.remove('hidden');
         input?.focus();
     }
@@ -1275,7 +1278,7 @@
             }
             if (certNumberInfo) {
                 certNumberInfo.textContent = student.is_complete
-                    ? `Usulan Nomor: ${student.default_cert_number}`
+                    ? 'Silakan klik Terbitkan Sertifikat dan masukkan nomor surat resmi.'
                     : `Siswa baru mengumpulkan ${student.approved_count} dari ${student.total_months} bulan berkas disetujui.`;
             }
             if (btnViewCert) btnViewCert.classList.add('hidden');
@@ -1295,8 +1298,8 @@
         }
     }
 
-    function openIssueCertModal() {
-        const student = progressStudentsData.find(s => s.id === selectedProgresStudentId);
+    function openIssueCertModal(customStudent = null) {
+        const student = customStudent || progressStudentsData.find(s => s.id === selectedProgresStudentId);
         if (!student) return;
 
         if (!student.is_complete && !student.has_certificate) {
@@ -1313,10 +1316,14 @@
         if (inputId) inputId.value = student.id;
         if (inputName) inputName.value = student.name;
         if (inputInst) inputInst.value = student.institution;
-        if (inputNumber) inputNumber.value = student.certificate_number || student.default_cert_number;
+        if (inputNumber) inputNumber.value = student.certificate_number || '';
         if (sub) sub.textContent = `${student.name} · ${student.division}`;
 
-        document.getElementById('modalIssueCertPegawai')?.classList.remove('hidden');
+        const modal = document.getElementById('modalIssueCertPegawai');
+        if (modal && modal.parentElement !== document.body) {
+            document.body.appendChild(modal);
+        }
+        modal?.classList.remove('hidden');
     }
 
     function closeIssueCertModal() {

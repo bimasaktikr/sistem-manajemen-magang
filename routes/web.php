@@ -150,7 +150,9 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/pendaftaran/{id}/reapply', [InternshipApplicationController::class, 'reapply'])->name('pendaftaran.reapply');
     Route::post('/pendaftaran/{id}/accept-reschedule', [InternshipApplicationController::class, 'acceptReschedule'])->name('pendaftaran.accept_reschedule');
     Route::post('/pendaftaran/{id}/reject-reschedule', [InternshipApplicationController::class, 'rejectReschedule'])->name('pendaftaran.reject_reschedule');
-    Route::get('/sertifikat/{id}', [CertificateController::class, 'show'])->name('sertifikat.show');
+    Route::get('/sertifikat', [CertificateController::class, 'index'])->name('sertifikat.index');
+    Route::post('/sertifikat/buka', [CertificateController::class, 'open'])->name('sertifikat.open');
+    Route::get('/sertifikat/{id}', [CertificateController::class, 'show'])->whereNumber('id')->name('sertifikat.show');
 });
 
 // Fallback langsung untuk melihat / download berkas storage publik (CV, Portofolio, Berkas Izin, Foto Absen)

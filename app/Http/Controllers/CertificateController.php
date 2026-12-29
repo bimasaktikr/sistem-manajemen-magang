@@ -44,14 +44,16 @@ class CertificateController extends Controller
         $student = StudentProfile::with(['user', 'division', 'building'])->findOrFail($request->student_id);
         $user = $student->user;
 
-        // Validasi: Berkas progres bulanan wajib lengkap dan disetujui seluruhnya sebelum menerbitkan sertifikat
-        $progressData = app(StudentProgressController::class)->buildProgressListForStudent($student);
-        $totalMonths = $progressData['total_months'] ?? 0;
-        $totalApproved = $progressData['total_approved'] ?? 0;
-        $isComplete = ($totalMonths > 0 && $totalApproved >= $totalMonths);
+        // Otorisasi divisi: pegawai hanya berhak menerbitkan sertifikat untuk peserta di divisinya sendiri
+        $currentUser = Auth::user();
+        if ($currentUser && $currentUser->role === 'pegawai') {
+            $pegawaiProfile = $currentUser->pegawaiProfile;
+            if ($pegawaiProfile && $pegawaiProfile->divisi_id && (int) $student->division_id !== (int) $pegawaiProfile->divisi_id) {
+                $divisionLabel = $pegawaiProfile->divisi->nama_divisi ?? 'Khusus';
+                LogHelper::fail($request, 'Terbitkan Sertifikat Ditolak (Bukan Divisi Pegawai)', "Pegawai {$currentUser->username} mencoba menerbitkan sertifikat untuk siswa ID #{$student->id} di luar divisinya.");
 
-        if (!$isComplete) {
-            return back()->with('error', "Sertifikat tidak dapat diterbitkan karena berkas logbook bulanan peserta belum lengkap ({$totalApproved} dari {$totalMonths} bulan disetujui). Seluruh berkas harus disetujui terlebih dahulu.");
+                return back()->with('error', "Akses Ditolak: Anda bertugas pada Divisi {$divisionLabel} dan hanya berhak menerbitkan sertifikat untuk peserta di divisi tersebut.");
+            }
         }
 
         // Cari permohonan magang terkait
@@ -66,16 +68,37 @@ class CertificateController extends Controller
             return back()->with('error', 'Peserta yang mengundurkan diri atau diberhentikan tidak dapat diberikan sertifikat magang.');
         }
 
+        // Validasi periode: sertifikat hanya dapat diterbitkan pada atau setelah tanggal selesai magang
+        $endDate = $student->end_date ?: $application?->end_date;
+        if ($endDate && now()->startOfDay()->lt(Carbon::parse($endDate)->startOfDay())) {
+            $endLabel = Carbon::parse($endDate)->translatedFormat('d F Y');
+
+            return back()->with('error', "Sertifikat belum dapat diterbitkan karena periode magang peserta baru berakhir pada {$endLabel}.");
+        }
+
+        // Validasi: Berkas progres bulanan wajib lengkap dan disetujui seluruhnya sebelum menerbitkan sertifikat
+        $progressData = app(StudentProgressController::class)->buildProgressListForStudent($student);
+        $totalMonths = $progressData['total_months'] ?? 0;
+        $totalApproved = $progressData['total_approved'] ?? 0;
+        $isComplete = ($totalMonths > 0 && $totalApproved >= $totalMonths);
+
+        if (!$isComplete) {
+            return back()->with('error', "Sertifikat tidak dapat diterbitkan karena berkas logbook bulanan peserta belum lengkap ({$totalApproved} dari {$totalMonths} bulan disetujui). Seluruh berkas harus disetujui terlebih dahulu.");
+        }
+
         $studentName = $request->input('student_name', $student->full_name);
         $institution = $request->input('institution', $student->institution ?: ($user?->participantProfile?->institution ?: '-'));
         $divisionName = $student->division?->nama_divisi ?? ($application?->division?->nama_divisi ?? 'BPS Kota Malang');
 
+        $targetUserId = $user?->id ?? $student->user_id;
+        $matchKey = $application
+            ? ['user_id' => $targetUserId, 'application_id' => $application->id]
+            : ['user_id' => $targetUserId, 'student_id' => $student->id];
+
         $certificate = Certificate::updateOrCreate(
+            $matchKey,
             [
-                'user_id' => $user?->id ?? $student->user_id,
                 'student_id' => $student->id,
-            ],
-            [
                 'application_id' => $application?->id,
                 'division_id' => $student->division_id,
                 'certificate_number' => trim($request->certificate_number),
@@ -83,7 +106,7 @@ class CertificateController extends Controller
                 'institution' => $institution,
                 'division_name' => $divisionName,
                 'start_date' => $student->start_date ?: $application?->start_date,
-                'end_date' => $student->end_date ?: $application?->end_date,
+                'end_date' => $endDate,
                 'issue_date' => $request->issue_date,
                 'predicate' => $request->predicate,
                 'issued_by' => Auth::user()?->id,
@@ -94,11 +117,31 @@ class CertificateController extends Controller
             ]
         );
 
-        // Tandai permohonan magang sebagai completed jika ada
+        // Tandai permohonan magang sebagai completed hanya jika seluruh anggota (untuk kelompok) sudah menerima sertifikat
         if ($application) {
-            $application->update([
-                'status' => 'completed',
-            ]);
+            $application->load('members');
+            $memberUserIds = $application->members
+                ->pluck('user_id')
+                ->filter()
+                ->unique()
+                ->values();
+
+            if ($memberUserIds->isEmpty() && $application->leader_user_id) {
+                $memberUserIds = collect([$application->leader_user_id]);
+            }
+
+            $issuedMemberCount = $memberUserIds->isEmpty()
+                ? 1
+                : Certificate::where('application_id', $application->id)
+                    ->whereIn('user_id', $memberUserIds)
+                    ->distinct('user_id')
+                    ->count('user_id');
+
+            if ($issuedMemberCount >= $memberUserIds->count()) {
+                $application->update([
+                    'status' => 'completed',
+                ]);
+            }
         }
 
         // Kembalikan role user ke calon_peserta (alumni) agar diarahkan kembali ke akun pendaftaran / history
@@ -116,18 +159,84 @@ class CertificateController extends Controller
     }
 
     /**
-     * Tampilkan template sertifikat untuk dicetak / diunduh.
+     * Tampilkan sertifikat melalui URL bersih /sertifikat (tanpa ID di URL).
      */
-    public function show($id)
+    public function index(Request $request)
     {
-        $certificate = Certificate::with(['user', 'student.division', 'application.division', 'issuer'])->findOrFail($id);
-
-        // Otorisasi: pemilik sertifikat, admin, atau pegawai
         $user = Auth::user();
-        if ($user && $user->role !== 'admin' && $user->role !== 'pegawai' && $user->id !== $certificate->user_id) {
-            abort(403, 'Anda tidak memiliki hak akses untuk melihat sertifikat ini.');
+        $certificate = null;
+
+        $sessionCertId = $request->session()->get('active_certificate_id');
+        if ($sessionCertId) {
+            $candidate = Certificate::with(['user', 'student.division', 'application.division', 'issuer'])->find($sessionCertId);
+            if ($candidate && $this->canViewCertificate($user, $candidate)) {
+                $certificate = $candidate;
+            }
+        }
+
+        if (!$certificate && $user) {
+            $certificate = Certificate::with(['user', 'student.division', 'application.division', 'issuer'])
+                ->where('user_id', $user->id)
+                ->latest('id')
+                ->first();
+        }
+
+        if (!$certificate) {
+            abort(404, 'Sertifikat magang tidak ditemukan.');
         }
 
         return view('sertifikat.template', compact('certificate'));
+    }
+
+    /**
+     * Pilih sertifikat tertentu ke session lalu arahkan ke URL bersih /sertifikat.
+     */
+    public function open(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'certificate_id' => 'required|integer|exists:certificates,id',
+        ]);
+
+        if ($validator->fails()) {
+            abort(404, 'Sertifikat magang tidak ditemukan.');
+        }
+
+        $certificate = Certificate::findOrFail($request->input('certificate_id'));
+        if (!$this->canViewCertificate(Auth::user(), $certificate)) {
+            abort(403, 'Anda tidak memiliki hak akses untuk melihat sertifikat ini.');
+        }
+
+        $request->session()->put('active_certificate_id', $certificate->id);
+
+        return redirect()->route('sertifikat.index');
+    }
+
+    /**
+     * Tampilkan template sertifikat berdasarkan ID (kompatibilitas & redirect ke /sertifikat).
+     */
+    public function show(Request $request, $id)
+    {
+        $certificate = Certificate::with(['user', 'student.division', 'application.division', 'issuer'])->findOrFail($id);
+
+        if (!$this->canViewCertificate(Auth::user(), $certificate)) {
+            abort(403, 'Anda tidak memiliki hak akses untuk melihat sertifikat ini.');
+        }
+
+        $request->session()->put('active_certificate_id', $certificate->id);
+
+        if ($request->boolean('redirect')) {
+            return redirect()->route('sertifikat.index');
+        }
+
+        return view('sertifikat.template', compact('certificate'));
+    }
+
+    private function canViewCertificate(?User $user, Certificate $certificate): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        return in_array($user->role, ['admin', 'pegawai'], true) || (int) $user->id === (int) $certificate->user_id;
     }
 }

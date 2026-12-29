@@ -84,15 +84,16 @@ class InternshipApplicationController extends Controller
                 $q->where('leader_user_id', $user->id)
                   ->orWhereHas('members', fn($sub) => $sub->where('user_id', $user->id));
             })
-            ->where(function ($q) use ($today) {
+            ->where(function ($q) use ($today, $user) {
                 $q->whereIn('status', ['completed', 'resigned', 'terminated', 'rejected'])
                   ->orWhereNotNull('resignation_history')
+                  ->orWhereHas('certificates', fn($sub) => $sub->where('user_id', $user->id))
                   ->orWhere(function ($sub) use ($today) {
                       $sub->where('status', 'approved')
                           ->whereDate('end_date', '<', $today);
                   });
             })
-            ->with(['division', 'members.user.participantProfile', 'leader', 'certificate'])
+            ->with(['division', 'members.user.participantProfile', 'leader', 'certificate', 'certificates'])
             ->latest('updated_at')
             ->get();
 

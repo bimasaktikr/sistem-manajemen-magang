@@ -163,6 +163,26 @@ class InternshipApplication extends Model
         return $this->hasOne(Certificate::class, 'application_id');
     }
 
+    public function certificates(): HasMany
+    {
+        return $this->hasMany(Certificate::class, 'application_id');
+    }
+
+    public function certificateForUser(int|string|null $userId): ?Certificate
+    {
+        if ($userId === null || $userId === '') {
+            return null;
+        }
+
+        $targetUserId = (int) $userId;
+
+        if ($this->relationLoaded('certificates')) {
+            return $this->certificates->first(fn ($cert) => (int) $cert->user_id === $targetUserId);
+        }
+
+        return $this->certificates()->where('user_id', $targetUserId)->first();
+    }
+
     // Accessors
     public function getDurationDaysAttribute(): int
     {
