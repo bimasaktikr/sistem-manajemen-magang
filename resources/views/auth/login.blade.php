@@ -48,6 +48,13 @@
             <p class="text-xs text-gray-500 mt-1">Silakan masukkan akun Anda untuk melanjutkan</p>
         </div>
 
+        @if(session('status'))
+        <div class="bg-emerald-50 border-l-4 border-emerald-500 text-emerald-800 px-4 py-3 rounded-xl text-xs font-medium mb-6 shadow-xs flex items-center gap-2" role="status">
+            <i class="fa-solid fa-circle-check text-emerald-600 text-sm" aria-hidden="true"></i>
+            <span>{{ session('status') }}</span>
+        </div>
+        @endif
+
         @if($errors->any())
         <div class="bg-rose-50 border-l-4 border-rose-500 text-rose-700 px-4 py-3 rounded-xl text-xs font-medium mb-6 shadow-xs flex items-center gap-2" role="alert">
             <i class="fa-solid fa-circle-exclamation text-rose-600 text-sm"></i>
@@ -88,13 +95,16 @@
                 </div>
             </div>
 
-            <div class="flex items-center justify-between pt-1">
+            <div class="flex items-center justify-between pt-1 gap-2">
                 <label for="remember" class="flex cursor-pointer items-center gap-2 text-xs text-gray-600">
                     <input type="checkbox" id="remember" name="remember" value="1"
                         class="h-4 w-4 rounded border-gray-300 text-orange-600 focus:ring-orange-500"
                         {{ old('remember') ? 'checked' : '' }}>
                     <span>Ingat saya</span>
                 </label>
+                <a href="{{ route('password.request') }}" class="text-xs font-semibold text-orange-600 hover:text-orange-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600 rounded">
+                    Lupa password?
+                </a>
             </div>
 
             <button type="submit"
