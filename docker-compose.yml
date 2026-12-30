@@ -42,10 +42,11 @@ services:
     networks:
       - magang_network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U magang_user -d magangbps"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U magang_user -d magangbps || exit 1"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 15
+      start_period: 20s
 
   adminer:
     image: adminer:latest
