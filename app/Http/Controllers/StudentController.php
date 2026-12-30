@@ -107,7 +107,13 @@ class StudentController extends Controller
             $endDate &&
             Carbon::today()->gt(Carbon::parse($endDate)->endOfDay())
         ) {
-            $hasCertificate = \App\Models\Certificate::where('user_id', $user->id)->exists();
+            $certQuery = \App\Models\Certificate::where('user_id', $user->id);
+            if ($application) {
+                $certQuery->where('application_id', $application->id);
+            } else {
+                $certQuery->where('student_id', $studentProfile->id);
+            }
+            $hasCertificate = $certQuery->exists();
             if ($hasCertificate) {
                 $user->update(['role' => 'calon_peserta']);
 
@@ -201,17 +207,23 @@ class StudentController extends Controller
             return redirect()->route('pendaftaran.index');
         }
 
-        // Jika sertifikat sudah terbit, kembalikan ke pendaftaran history
-        $hasCertificate = \App\Models\Certificate::where('user_id', $user->id)->exists();
+        $application = $user->activeApplication()
+            ?: $user->ledApplications()->latest()->first()
+            ?: $user->memberApplications()->latest()->first();
+
+        // Jika sertifikat untuk periode magang saat ini sudah terbit, kembalikan ke pendaftaran history
+        $certQuery = \App\Models\Certificate::where('user_id', $user->id);
+        if ($application) {
+            $certQuery->where('application_id', $application->id);
+        } else {
+            $certQuery->where('student_id', $studentProfile->id);
+        }
+        $hasCertificate = $certQuery->exists();
         if ($hasCertificate) {
             $user->update(['role' => 'calon_peserta']);
 
             return redirect()->route('pendaftaran.index', ['tab' => 'history']);
         }
-
-        $application = $user->activeApplication()
-            ?: $user->ledApplications()->latest()->first()
-            ?: $user->memberApplications()->latest()->first();
 
         if ($application && in_array($application->status, ['resigned', 'terminated'])) {
             $user->update(['role' => 'calon_peserta']);
