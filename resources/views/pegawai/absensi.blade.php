@@ -297,6 +297,15 @@
                             </button>
                         </li>
                         <li>
+                            <button type="button" onclick="showMainContent('perhatian'); closeSidebarMobile();" id="side-nav-perhatian"
+                                class="sidebar-nav-link cursor-pointer w-full flex items-center justify-between px-3 py-2 text-gray-600 hover:bg-gray-100 rounded-lg transition">
+                                <span class="flex items-center gap-3"><i class="fa-solid fa-triangle-exclamation w-4 text-center" aria-hidden="true"></i> Perhatian</span>
+                                @if(($attentionCount ?? 0) > 0)
+                                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-rose-500 text-white">{{ $attentionCount }}</span>
+                                @endif
+                            </button>
+                        </li>
+                        <li>
                             <button onclick="showMainContent('history'); closeSidebarMobile();" id="side-nav-history"
                                 class="sidebar-nav-link w-full flex items-center justify-between px-3 py-2 text-gray-600 hover:bg-gray-100 rounded-lg transition">
                                 <span class="flex items-center gap-3"><i class="fa-solid fa-clock-rotate-left w-4 text-center text-black-600"></i> History</span>
@@ -1444,6 +1453,10 @@
                     @include('pegawai.partials.logbook-tab')
                 </div>
 
+                <div id="main-content-perhatian" class="main-content-view hidden space-y-6">
+                    @include('pegawai.partials.perhatian-tab')
+                </div>
+
                 <div id="main-content-history" class="main-content-view hidden space-y-6">
                     @include('pegawai.partials.history-tab')
                 </div>
@@ -2148,166 +2161,179 @@
     </div>
 
     <!-- ================= MODAL: DETAIL LENGKAP MAGANG SISWA ================= -->
-    <div id="detailMagangSiswaModal" class="modal hidden fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-        <div class="modal-content-box card p-6 shadow-xl w-full max-w-lg bg-white max-h-[90vh] overflow-y-auto">
+    <div id="detailMagangSiswaModal" class="modal hidden fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 z-50" role="dialog" aria-modal="true" aria-labelledby="magangModalNama">
+        <div class="modal-content-box card p-5 sm:p-6 shadow-xl w-full max-w-4xl bg-white max-h-[92vh] overflow-y-auto lg:overflow-visible">
             <!-- Modal Header -->
-            <div class="flex items-center justify-between pb-4 mb-4 border-b border-gray-100">
+            <div class="flex items-center justify-between pb-3.5 mb-4 border-b border-gray-100">
                 <div class="flex items-center gap-2.5">
-                    <div id="magangModalAvatar" class="w-10 h-10 rounded-xl bg-gray-900 text-white font-bold flex items-center justify-center text-sm shadow-xs">
+                    <div id="magangModalAvatar" class="w-10 h-10 rounded-xl bg-gray-900 text-white font-bold flex items-center justify-center text-sm shadow-xs" aria-hidden="true">
                         S
                     </div>
                     <div>
                         <h3 id="magangModalNama" class="text-sm font-bold text-gray-900 leading-tight">Nama Peserta Magang</h3>
-                        <p id="magangModalUsername" class="text-xs text-gray-400">@username &bull; email</p>
+                        <p id="magangModalUsername" class="text-xs text-gray-500">@username &bull; email</p>
                     </div>
                 </div>
-                <button type="button" onclick="closeModal('detailMagangSiswaModal')" class="w-7 h-7 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-black flex items-center justify-center">
-                    <i class="fa-solid fa-xmark text-sm"></i>
-                </button>
             </div>
 
-            <!-- Modal Content -->
-            <div class="space-y-4 text-xs">
-                <!-- Status & Divisi Box -->
-                <div class="grid grid-cols-2 gap-3 p-3.5 bg-gray-50 rounded-xl border border-gray-100">
-                    <div>
-                        <span class="text-[10px] font-semibold text-gray-400 uppercase tracking-wider block">Divisi Penempatan</span>
-                        <p id="magangModalDivisi" class="font-bold text-gray-900 mt-0.5 flex items-center gap-1.5">
-                            <i class="fa-solid fa-sitemap text-teal-600 text-xs"></i>
-                            <span>-</span>
-                        </p>
-                    </div>
-                    <div>
-                        <span class="text-[10px] font-semibold text-gray-400 uppercase tracking-wider block">Lokasi Gedung</span>
-                        <p id="magangModalGedung" class="font-bold text-gray-900 mt-0.5 flex items-center gap-1.5">
-                            <i class="fa-solid fa-building text-blue-600 text-xs"></i>
-                            <span>-</span>
-                        </p>
-                    </div>
-                </div>
-
-                <!-- Periode Magang -->
-                <div class="p-3.5 bg-blue-50/70 border border-blue-100 rounded-xl">
-                    <div class="flex items-center justify-between mb-1">
-                        <span class="text-[10px] font-semibold text-blue-800 uppercase tracking-wider">Periode Masa Magang</span>
-                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800" id="magangModalStatusText">Aktif</span>
-                    </div>
-                    <p id="magangModalPeriode" class="font-bold text-gray-900 text-sm mt-0.5 flex items-center gap-2">
-                        <i class="fa-regular fa-calendar-days text-blue-600"></i>
-                        <span>-</span>
-                    </p>
-                </div>
-
-                <!-- Detail Pendidikan & Kontak -->
-                <div class="space-y-2 bg-gray-50 p-3.5 rounded-xl border border-gray-100">
-                    <div class="flex justify-between items-center py-1 border-b border-gray-100">
-                        <span class="text-gray-400">Asal Instansi / Univ:</span>
-                        <span id="magangModalAsal" class="font-semibold text-gray-900 text-right">-</span>
-                    </div>
-                    <div class="flex justify-between items-center py-1 border-b border-gray-100">
-                        <span class="text-gray-400">Jurusan:</span>
-                        <span id="magangModalJurusan" class="font-semibold text-gray-900 text-right">-</span>
-                    </div>
-                    <div class="flex justify-between items-center py-1 border-b border-gray-100">
-                        <span class="text-gray-400">Nomor WhatsApp / HP:</span>
-                        <span id="magangModalNoHp" class="font-mono font-semibold text-gray-900">-</span>
-                    </div>
-                    <div class="flex justify-between items-center py-1">
-                        <span class="text-gray-400">Alamat Email:</span>
-                        <span id="magangModalEmail" class="font-semibold text-gray-900">-</span>
-                    </div>
-                </div>
-
-                <!-- Dokumen CV / Portofolio -->
-                <div id="magangModalDocsContainer" class="flex items-center gap-2 pt-1">
-                    <a id="magangModalCvBtn" href="#" target="_blank" class="flex-1 px-3 py-2 border border-gray-200 rounded-xl bg-white hover:bg-gray-50 text-gray-800 font-semibold text-xs transition flex items-center justify-center gap-2 shadow-xs">
-                        <i class="fa-solid fa-file-pdf text-rose-500 text-sm"></i>
-                        <span>Unduh / Buka CV</span>
-                    </a>
-                    <a id="magangModalPortoBtn" href="#" target="_blank" class="flex-1 px-3 py-2 border border-gray-200 rounded-xl bg-white hover:bg-gray-50 text-gray-800 font-semibold text-xs transition flex items-center justify-center gap-2 shadow-xs">
-                        <i class="fa-solid fa-arrow-up-right-from-square text-blue-600 text-xs"></i>
-                        <span>Portofolio</span>
-                    </a>
-                </div>
-
-                <!-- ================= PENGATURAN IZIN WFH SISWA ================= -->
-                <div class="border border-indigo-100 bg-indigo-50/40 rounded-2xl p-4 space-y-3 mt-3">
-                    <div class="flex items-center justify-between pb-2 border-b border-indigo-100">
-                        <div class="flex items-center gap-2">x
-                            <div>
-                                <span class="text-xs font-bold text-gray-900">Pengaturan Izin WFH</span>
-                                <p class="text-[10px] text-gray-500">Hanya siswa yang diizinkan WFH yang dapat presensi di luar kantor</p>
-                            </div>
+            <!-- Modal Content: 2 Kolom (Kiri: Pengaturan WFH | Kanan: Detail Peserta & Magang) -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start text-xs">
+                <!-- KOLOM KIRI: PENGATURAN IZIN WFH SISWA -->
+                <div class="border border-indigo-100 bg-indigo-50/40 rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center justify-between gap-2 pb-2 border-b border-indigo-100">
+                        <div>
+                            <span class="text-xs font-bold text-gray-900 block">Pengaturan Izin WFH</span>
+                            <p class="text-[11px] text-gray-500">Hanya berlaku dalam rentang periode magang peserta</p>
                         </div>
+                        <span id="magangWfhStatusBadge" class="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 border border-gray-200">WFO (Normal)</span>
                     </div>
 
                     <!-- Info Status Aktif WFH Saat Ini -->
-                    <div id="magangWfhActiveInfo" class="hidden p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-center justify-between">
-                        <div class="flex items-center gap-2">
-                            <i class="fa-solid fa-circle-check text-emerald-600 text-sm"></i>
-                            <div>
+                    <div id="magangWfhActiveInfo" class="hidden p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <i class="fa-solid fa-circle-check text-emerald-600 text-sm shrink-0" aria-hidden="true"></i>
+                            <div class="min-w-0">
                                 <span class="font-bold block text-[11px] text-emerald-900">Izin WFH Aktif</span>
-                                <span id="magangWfhActiveDates" class="text-[10px] text-emerald-700 font-mono">-</span>
+                                <span id="magangWfhActiveDates" class="text-[10px] text-emerald-700 font-mono block truncate">-</span>
                             </div>
                         </div>
-                        <button type="button" onclick="submitWfhAction('cancel')" id="btnCancelWfh" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 font-semibold text-[10px] transition flex items-center gap-1 shadow-2xs">
-                            <i class="fa-solid fa-xmark"></i>
-                            <span>Cabut Izin WFH</span>
+                        <button type="button" onclick="submitWfhAction('cancel')" id="btnCancelWfh"
+                            class="cursor-pointer shrink-0 px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 font-semibold text-[10px] transition flex items-center gap-1 shadow-2xs">
+                            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                            <span>Cabut Izin</span>
                         </button>
+                    </div>
+
+                    <!-- Peringatan Validasi Periode WFH (Muncul Sebelum Simpan) -->
+                    <div id="wfhRangeWarningBox" class="hidden p-3 bg-amber-50 border border-amber-300 rounded-xl text-[11px] text-amber-900 flex items-start gap-2 leading-relaxed" role="alert">
+                        <i class="fa-solid fa-triangle-exclamation text-amber-600 mt-0.5 shrink-0" aria-hidden="true"></i>
+                        <span id="wfhRangeWarningText">Rentang tanggal WFH harus berada di dalam periode magang peserta.</span>
                     </div>
 
                     <!-- Pilihan 1: Set WFH Hari Ini -->
                     <div class="flex items-center justify-between gap-2 p-2.5 bg-white rounded-xl border border-indigo-100/80 shadow-2xs">
                         <div>
                             <div class="font-bold text-[11px] text-gray-800">Set WFH Hari Ini</div>
-                            <div class="text-[10px] text-gray-400">Berlaku hanya untuk hari ini ({{ \Carbon\Carbon::today()->translatedFormat('d F Y') }})</div>
+                            <div id="wfhTodayHint" class="text-[10px] text-gray-500">Berlaku hanya untuk hari ini ({{ \Carbon\Carbon::today()->translatedFormat('d F Y') }})</div>
                         </div>
-                        <button type="button" onclick="submitWfhAction('today')" id="btnSetWfhToday" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-xs transition shrink-0 flex items-center gap-1.5">
-                            <i class="fa-solid fa-calendar-day text-[11px]"></i>
+                        <button type="button" onclick="submitWfhAction('today')" id="btnSetWfhToday"
+                            class="cursor-pointer px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed text-white font-semibold text-xs shadow-xs transition shrink-0 flex items-center gap-1.5">
+                            <i class="fa-solid fa-calendar-day text-[11px]" aria-hidden="true"></i>
                             <span>Set Hari Ini</span>
                         </button>
                     </div>
 
                     <!-- Pilihan 2: Set WFH Rentang Tanggal -->
-                    <div class="p-2.5 bg-white rounded-xl border border-indigo-100/80 shadow-2xs space-y-2">
+                    <div class="p-3 bg-white rounded-xl border border-indigo-100/80 shadow-2xs space-y-2.5">
                         <div class="font-bold text-[11px] text-gray-800 flex items-center gap-1.5">
-                            <i class="fa-solid fa-calendar-week text-indigo-600 text-[11px]"></i>
+                            <i class="fa-solid fa-calendar-week text-indigo-600 text-[11px]" aria-hidden="true"></i>
                             <span>Set Rentang Tanggal WFH</span>
                         </div>
-                        <div class="grid grid-cols-2 gap-2">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             <div>
-                                <label class="block text-[10px] font-medium text-gray-500 mb-0.5">Tanggal Mulai</label>
-                                <input type="date" id="wfhInputStart" class="w-full text-xs px-2.5 py-1.5 border border-gray-200 rounded-lg focus:outline-none focus:border-indigo-600 bg-gray-50/50">
+                                <label for="wfhInputStart" class="block text-[10px] font-semibold text-gray-600 mb-1">Tanggal Mulai</label>
+                                <input type="date" id="wfhInputStart" oninput="validateWfhRangeBeforeSave()" onchange="validateWfhRangeBeforeSave()"
+                                    class="w-full text-xs px-2.5 py-1.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 bg-gray-50/50">
                             </div>
                             <div>
-                                <label class="block text-[10px] font-medium text-gray-500 mb-0.5">Tanggal Selesai</label>
-                                <input type="date" id="wfhInputEnd" class="w-full text-xs px-2.5 py-1.5 border border-gray-200 rounded-lg focus:outline-none focus:border-indigo-600 bg-gray-50/50">
+                                <label for="wfhInputEnd" class="block text-[10px] font-semibold text-gray-600 mb-1">Tanggal Selesai</label>
+                                <input type="date" id="wfhInputEnd" oninput="validateWfhRangeBeforeSave()" onchange="validateWfhRangeBeforeSave()"
+                                    class="w-full text-xs px-2.5 py-1.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 bg-gray-50/50">
                             </div>
                         </div>
-                        <div class="flex justify-end pt-0.5">
-                            <button type="button" onclick="submitWfhAction('range')" id="btnSetWfhRange" class="px-3 py-1.5 rounded-lg bg-gray-900 hover:bg-black text-white font-semibold text-xs transition flex items-center gap-1.5 shadow-xs">
-                                <i class="fa-solid fa-floppy-disk text-[10px]"></i>
+                        <div class="flex justify-end pt-1">
+                            <button type="button" onclick="submitWfhAction('range')" id="btnSetWfhRange"
+                                class="cursor-pointer px-3.5 py-2 rounded-lg bg-gray-900 hover:bg-black disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed text-white font-semibold text-xs transition flex items-center gap-1.5 shadow-xs">
+                                <i class="fa-solid fa-floppy-disk text-[10px]" aria-hidden="true"></i>
                                 <span>Simpan Periode WFH</span>
                             </button>
                         </div>
                     </div>
                 </div>
+
+                <!-- KOLOM KANAN: INFORMASI PESERTA & PERIODE MAGANG -->
+                <div class="space-y-3.5">
+                    <!-- Status & Divisi Box -->
+                    <div class="grid grid-cols-2 gap-3 p-3.5 bg-gray-50 rounded-xl border border-gray-100">
+                        <div>
+                            <span class="text-[10px] font-semibold text-gray-500 uppercase tracking-wider block">Divisi Penempatan</span>
+                            <p id="magangModalDivisi" class="font-bold text-gray-900 mt-0.5 flex items-center gap-1.5">
+                                <i class="fa-solid fa-sitemap text-teal-600 text-xs" aria-hidden="true"></i>
+                                <span>-</span>
+                            </p>
+                        </div>
+                        <div>
+                            <span class="text-[10px] font-semibold text-gray-500 uppercase tracking-wider block">Lokasi Gedung</span>
+                            <p id="magangModalGedung" class="font-bold text-gray-900 mt-0.5 flex items-center gap-1.5">
+                                <i class="fa-solid fa-building text-blue-600 text-xs" aria-hidden="true"></i>
+                                <span>-</span>
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Periode Magang -->
+                    <div class="p-3.5 bg-blue-50/70 border border-blue-100 rounded-xl">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-[10px] font-semibold text-blue-800 uppercase tracking-wider">Periode Masa Magang</span>
+                        </div>
+                        <p id="magangModalPeriode" class="font-bold text-gray-900 text-sm mt-0.5 flex items-center gap-2">
+                            <i class="fa-regular fa-calendar-days text-blue-600" aria-hidden="true"></i>
+                            <span>-</span>
+                        </p>
+                    </div>
+
+                    <!-- Detail Pendidikan & Kontak -->
+                    <div class="space-y-2 bg-gray-50 p-3.5 rounded-xl border border-gray-100">
+                        <div class="flex justify-between items-center py-1 border-b border-gray-100">
+                            <span class="text-gray-500">Asal Instansi / Univ:</span>
+                            <span id="magangModalAsal" class="font-semibold text-gray-900 text-right">-</span>
+                        </div>
+                        <div class="flex justify-between items-center py-1 border-b border-gray-100">
+                            <span class="text-gray-500">Jurusan:</span>
+                            <span id="magangModalJurusan" class="font-semibold text-gray-900 text-right">-</span>
+                        </div>
+                        <div class="flex justify-between items-center py-1 border-b border-gray-100">
+                            <span class="text-gray-500">Nomor WhatsApp / HP:</span>
+                            <span id="magangModalNoHp" class="font-mono font-semibold text-gray-900">-</span>
+                        </div>
+                        <div class="flex justify-between items-center py-1">
+                            <span class="text-gray-500">Alamat Email:</span>
+                            <span id="magangModalEmail" class="font-semibold text-gray-900">-</span>
+                        </div>
+                    </div>
+
+                    <!-- Dokumen CV / Portofolio -->
+                    <div id="magangModalDocsContainer" class="flex items-center gap-2">
+                        <a id="magangModalCvBtn" href="#" target="_blank" class="flex-1 px-3 py-2 border border-gray-200 rounded-xl bg-white hover:bg-gray-50 text-gray-800 font-semibold text-xs transition flex items-center justify-center gap-2 shadow-xs">
+                            <i class="fa-solid fa-file-pdf text-rose-500 text-sm" aria-hidden="true"></i>
+                            <span>Unduh / Buka CV</span>
+                        </a>
+                        <a id="magangModalPortoBtn" href="#" target="_blank" class="flex-1 px-3 py-2 border border-gray-200 rounded-xl bg-white hover:bg-gray-50 text-gray-800 font-semibold text-xs transition flex items-center justify-center gap-2 shadow-xs">
+                            <i class="fa-solid fa-arrow-up-right-from-square text-blue-600 text-xs" aria-hidden="true"></i>
+                            <span>Portofolio</span>
+                        </a>
+                    </div>
+                </div>
             </div>
 
             <!-- Modal Footer -->
-            <div class="flex items-center justify-between pt-4 border-t border-gray-100 mt-5 flex-wrap gap-2">
-                <div class="flex items-center gap-2">
+            <div class="flex items-center justify-between pt-4 border-t border-gray-100 mt-4 flex-wrap gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
                     <a id="magangModalPresensiLink" href="#"
                         class="px-3 py-2 rounded-lg bg-gray-900 hover:bg-black text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition">
-                        <i class="fa-solid fa-clipboard-user text-xs"></i>
+                        <i class="fa-solid fa-clipboard-user text-xs" aria-hidden="true"></i>
                         <span>Cek Riwayat Presensi</span>
                     </a>
                     <button type="button" id="magangModalUbahPeriodeBtn" onclick="openUbahPeriodeFromDetailMagang()"
-                        class="px-3 py-2 rounded-lg border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs">
-                        <i class="fa-solid fa-calendar-days text-teal-600 text-xs"></i>
+                        class="cursor-pointer px-3 py-2 rounded-lg border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs">
+                        <i class="fa-solid fa-calendar-days text-teal-600 text-xs" aria-hidden="true"></i>
                         <span>Ubah Tanggal Selesai</span>
                     </button>
                 </div>
+                <button type="button" onclick="closeModal('detailMagangSiswaModal')"
+                    class="cursor-pointer px-4 py-2 rounded-lg border border-gray-200 text-gray-700 text-xs font-medium hover:bg-gray-50 transition">
+                    Tutup
+                </button>
             </div>
         </div>
     </div>
@@ -2550,7 +2576,7 @@
             if (activeSideBtn) activeSideBtn.classList.add('active');
 
             // Update Mobile Bottom Nav State
-            ['pendaftaran', 'absensi', 'siswa', 'kalender', 'logbook', 'history'].forEach(item => {
+            ['pendaftaran', 'absensi', 'siswa', 'kalender', 'logbook', 'perhatian', 'history'].forEach(item => {
                 const bBtn = document.getElementById(`pegawai-bottom-nav-${item}`);
                 if (bBtn) {
                     if (item === contentToShow) {
@@ -2573,6 +2599,7 @@
                     'kalender': 'Kalender Sisa Kuota Divisi',
                     'kuota': 'Kuota & Deskripsi Divisi',
                     'logbook': 'Review Logbook & Berkas Bulanan',
+                    'perhatian': 'Perhatian & Penyelesaian Magang',
                     'history': 'Riwayat Alumni Peserta Magang'
                 };
                 breadcrumbEl.textContent = titles[contentToShow] || 'Portal Pegawai';
@@ -3893,6 +3920,57 @@
         }
 
         let currentSiswaMagangDetail = null;
+        const WFH_TODAY_ISO = '{{ \Carbon\Carbon::today()->toDateString() }}';
+
+        function parseWfhDateToIso(str) {
+            if (!str || str === '-') return null;
+            if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+            const dmy = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(str.trim());
+            if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+            return null;
+        }
+
+        function setWfhWarning(message) {
+            const box = document.getElementById('wfhRangeWarningBox');
+            const text = document.getElementById('wfhRangeWarningText');
+            if (!box || !text) return;
+            if (message) {
+                text.textContent = message;
+                box.classList.remove('hidden');
+            } else {
+                box.classList.add('hidden');
+            }
+        }
+
+        function validateWfhRangeBeforeSave() {
+            const btnRange = document.getElementById('btnSetWfhRange');
+            const start = document.getElementById('wfhInputStart')?.value || '';
+            const end = document.getElementById('wfhInputEnd')?.value || '';
+
+            const internStartIso = parseWfhDateToIso(currentSiswaMagangDetail?.tanggal_mulai);
+            const internEndIso = parseWfhDateToIso(currentSiswaMagangDetail?.tanggal_selesai);
+            const labelMulai = currentSiswaMagangDetail?.tanggal_mulai || '-';
+            const labelSelesai = currentSiswaMagangDetail?.tanggal_selesai || '-';
+
+            let warning = '';
+            if (start && internStartIso && start < internStartIso) {
+                warning = `Tanggal mulai WFH tidak boleh sebelum tanggal mulai magang (${labelMulai}).`;
+            } else if (start && internEndIso && start > internEndIso) {
+                warning = `Tanggal mulai WFH tidak boleh melewati tanggal selesai magang (${labelSelesai}).`;
+            } else if (end && internStartIso && end < internStartIso) {
+                warning = `Tanggal selesai WFH tidak boleh sebelum tanggal mulai magang (${labelMulai}).`;
+            } else if (end && internEndIso && end > internEndIso) {
+                warning = `Tanggal selesai WFH tidak boleh melewati tanggal selesai magang (${labelSelesai}).`;
+            } else if (start && end && start > end) {
+                warning = 'Tanggal selesai WFH tidak boleh lebih awal dari tanggal mulai.';
+            }
+
+            setWfhWarning(warning);
+            if (btnRange) {
+                btnRange.disabled = Boolean(warning);
+            }
+            return !warning;
+        }
 
         function updateWfhModalUI(data) {
             const badge = document.getElementById('magangWfhStatusBadge');
@@ -3900,15 +3978,41 @@
             const datesText = document.getElementById('magangWfhActiveDates');
             const inputStart = document.getElementById('wfhInputStart');
             const inputEnd = document.getElementById('wfhInputEnd');
+            const btnToday = document.getElementById('btnSetWfhToday');
+            const todayHint = document.getElementById('wfhTodayHint');
 
-            if (inputStart) inputStart.value = data.wfh_start_date || '';
-            if (inputEnd) inputEnd.value = data.wfh_end_date || '';
+            const internStartIso = parseWfhDateToIso(data.tanggal_mulai);
+            const internEndIso = parseWfhDateToIso(data.tanggal_selesai);
+
+            if (inputStart) {
+                inputStart.value = data.wfh_start_date || '';
+                if (internStartIso) inputStart.min = internStartIso; else inputStart.removeAttribute('min');
+                if (internEndIso) inputStart.max = internEndIso; else inputStart.removeAttribute('max');
+            }
+            if (inputEnd) {
+                inputEnd.value = data.wfh_end_date || '';
+                if (internStartIso) inputEnd.min = internStartIso; else inputEnd.removeAttribute('min');
+                if (internEndIso) inputEnd.max = internEndIso; else inputEnd.removeAttribute('max');
+            }
+
+            const todayOutsidePeriod =
+                (internStartIso && WFH_TODAY_ISO < internStartIso) ||
+                (internEndIso && WFH_TODAY_ISO > internEndIso);
+
+            if (btnToday) {
+                btnToday.disabled = Boolean(todayOutsidePeriod);
+            }
+            if (todayHint) {
+                todayHint.textContent = todayOutsidePeriod
+                    ? `Hari ini di luar periode magang (${data.tanggal_mulai || '-'} s.d. ${data.tanggal_selesai || '-'})`
+                    : 'Berlaku hanya untuk hari ini ({{ \Carbon\Carbon::today()->translatedFormat('d F Y') }})';
+            }
 
             const hasWfh = !!(data.wfh_start_date && data.wfh_end_date);
             if (hasWfh) {
                 if (badge) {
                     badge.textContent = data.is_wfh_today ? 'WFH Aktif (Hari Ini)' : 'WFH Terjadwal';
-                    badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200';
+                    badge.className = 'shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200';
                 }
                 if (infoBox) {
                     infoBox.classList.remove('hidden');
@@ -3919,32 +4023,42 @@
             } else {
                 if (badge) {
                     badge.textContent = 'WFO (Normal)';
-                    badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 border border-gray-200';
+                    badge.className = 'shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 border border-gray-200';
                 }
                 if (infoBox) {
                     infoBox.classList.add('hidden');
                 }
             }
+
+            validateWfhRangeBeforeSave();
         }
 
         async function submitWfhAction(mode) {
             if (!currentSiswaMagangDetail || !currentSiswaMagangDetail.id) return;
             const siswaId = currentSiswaMagangDetail.id;
+            const internStartIso = parseWfhDateToIso(currentSiswaMagangDetail.tanggal_mulai);
+            const internEndIso = parseWfhDateToIso(currentSiswaMagangDetail.tanggal_selesai);
 
             let payload = {
                 _token: '{{ csrf_token() }}',
                 mode: mode
             };
 
+            if (mode === 'today') {
+                if ((internStartIso && WFH_TODAY_ISO < internStartIso) || (internEndIso && WFH_TODAY_ISO > internEndIso)) {
+                    setWfhWarning(`Izin WFH hari ini tidak dapat diatur karena hari ini berada di luar periode magang peserta (${currentSiswaMagangDetail.tanggal_mulai || '-'} s.d. ${currentSiswaMagangDetail.tanggal_selesai || '-'}).`);
+                    return;
+                }
+            }
+
             if (mode === 'range') {
                 const start = document.getElementById('wfhInputStart')?.value;
                 const end = document.getElementById('wfhInputEnd')?.value;
                 if (!start || !end) {
-                    alert('Silakan pilih Tanggal Mulai dan Tanggal Selesai untuk rentang WFH.');
+                    setWfhWarning('Silakan pilih Tanggal Mulai dan Tanggal Selesai untuk rentang WFH.');
                     return;
                 }
-                if (start > end) {
-                    alert('Tanggal Selesai tidak boleh lebih awal dari Tanggal Mulai.');
+                if (!validateWfhRangeBeforeSave()) {
                     return;
                 }
                 payload.wfh_start_date = start;

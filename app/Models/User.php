@@ -105,4 +105,9 @@ class User extends Authenticatable
     {
         return 'username';
     }
+
+    public function sendPasswordResetNotification($token): void
+    {
+        $this->notify(new \App\Notifications\ResetPasswordNotification($token));
+    }
 }

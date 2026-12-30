@@ -538,4 +538,56 @@ class AdminManagementTest extends TestCase
 
         $this->assertDatabaseMissing('settings', ['key' => 'jam_telat']);
     }
+
+    public function test_admin_dashboard_lists_all_registered_users_in_registered_tab(): void
+    {
+        $admin = User::factory()->admin()->create(['username' => 'admin_utama']);
+        $siswa = StudentProfile::factory()->create(['full_name' => 'Siswa Terdaftar'])->user;
+        $pegawai = User::factory()->pegawai()->create(['username' => 'pegawai_terdaftar']);
+        $calon = User::factory()->calonPeserta()->create([
+            'username' => 'calon_terdaftar',
+            'email' => 'calon@example.test',
+        ]);
+
+        $response = $this->actingAs($admin)->get('/admin/dashboard');
+
+        $response->assertOk()
+            ->assertViewHas('allUsers', function ($allUsers) use ($admin, $siswa, $pegawai, $calon) {
+                return $allUsers->pluck('id')->contains($admin->id)
+                    && $allUsers->pluck('id')->contains($siswa->id)
+                    && $allUsers->pluck('id')->contains($pegawai->id)
+                    && $allUsers->pluck('id')->contains($calon->id);
+            })
+            ->assertSee('id="user-table-registered"', false)
+            ->assertSee('Daftar Pengguna Terdaftar (4)')
+            ->assertSee('Siswa Terdaftar')
+            ->assertSee('@'.$pegawai->username)
+            ->assertSee('@calon_terdaftar')
+            ->assertSee('calon@example.test')
+            ->assertSee('Calon Peserta')
+            ->assertSee('Edit / Ubah Password Calon Peserta')
+            ->assertSee('<option value="calon_peserta">Calon Peserta</option>', false);
+    }
+
+    public function test_admin_can_update_a_calon_peserta_password(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $calon = User::factory()->calonPeserta()->create([
+            'username' => 'calon_lupa_pw',
+            'password' => Hash::make('lama12345'),
+        ]);
+
+        $this->actingAs($admin)
+            ->putJson("/admin/admin/users/{$calon->id}/update", [
+                'username' => 'calon_lupa_pw',
+                'password' => 'baru12345',
+                'role' => 'calon_peserta',
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $calon->refresh();
+        $this->assertSame('calon_peserta', $calon->role);
+        $this->assertTrue(Hash::check('baru12345', $calon->password));
+    }
 }

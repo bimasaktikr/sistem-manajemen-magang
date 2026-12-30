@@ -408,7 +408,7 @@ class EmployeeController extends Controller
             ->orderBy('full_name', 'asc')
             ->get();
 
-        $progressStudentsPayload = $activeStudentsForProgress->map(function ($st) {
+        $buildStudentProgressPayload = function ($st) {
             $start = $st->start_date ? Carbon::parse($st->start_date)->startOfMonth() : null;
             $end = $st->end_date ? Carbon::parse($st->end_date)->startOfMonth() : null;
 
@@ -474,11 +474,64 @@ class EmployeeController extends Controller
                 'has_certificate' => (bool) $cert,
                 'certificate_id' => $cert?->id,
                 'certificate_number' => $cert?->certificate_number,
-                'certificate_url' => $cert ? route('sertifikat.show', $cert->id) : null,
-                'default_cert_number' => 'B-'.str_pad($st->id, 3, '0', STR_PAD_LEFT).'/35730/KP.010/'.now()->format('m/Y'),
+                'certificate_url' => $cert ? route('sertifikat.show', ['id' => $cert->id, 'redirect' => 1]) : null,
                 'months' => $months,
             ];
-        });
+        };
+
+        $progressStudentsPayload = $activeStudentsForProgress->map($buildStudentProgressPayload);
+
+        // Data Perhatian: Peserta yang masa magangnya sudah selesai (end_date < hari ini),
+        // bukan resigned/terminated/rejected, namun sertifikat periode tersebut belum diterbitkan
+        // (baik karena progres bulanan belum lengkap/ACC maupun staff belum menerbitkan sertifikat).
+        $attentionStudentsRaw = (clone $baseStudentQuery)
+            ->whereNotNull('end_date')
+            ->whereDate('end_date', '<', $todayDate)
+            ->with([
+                'division',
+                'building',
+                'user.participantProfile',
+                'user.ledApplications',
+                'user.memberApplications',
+                'monthlyProgresses.reviewer',
+                'certificate',
+                'user.certificates',
+            ])
+            ->orderBy('end_date', 'desc')
+            ->get();
+
+        $attentionStudentsPayload = $attentionStudentsRaw
+            ->filter(function ($st) {
+                $user = $st->user;
+                $app = $user
+                    ? ($user->activeApplication() ?: $user->ledApplications->sortByDesc('id')->first() ?: $user->memberApplications->sortByDesc('id')->first())
+                    : null;
+
+                if ($app && in_array($app->status, ['resigned', 'terminated', 'rejected'], true)) {
+                    return false;
+                }
+
+                $hasCertForPeriod = false;
+                if ($app && $user) {
+                    $hasCertForPeriod = $user->certificates->contains(fn ($c) => (int) $c->application_id === (int) $app->id);
+                } elseif ($st->certificate) {
+                    $hasCertForPeriod = true;
+                }
+
+                return !$hasCertForPeriod;
+            })
+            ->values()
+            ->map(function ($st) use ($buildStudentProgressPayload) {
+                $payload = $buildStudentProgressPayload($st);
+                $payload['has_certificate'] = false;
+                $payload['certificate_id'] = null;
+                $payload['certificate_number'] = null;
+                $payload['certificate_url'] = null;
+
+                return $payload;
+            });
+
+        $attentionCount = $attentionStudentsPayload->count();
 
         // Data Riwayat Alumni Magang (History) - HANYA yang sudah selesai magang
         $historyQuery = (clone $baseStudentQuery)
@@ -551,7 +604,7 @@ class EmployeeController extends Controller
                 'certificate_id' => $cert?->id,
                 'certificate_number' => $cert?->certificate_number,
                 'certificate_predicate' => $cert?->predicate,
-                'certificate_url' => $cert ? route('sertifikat.show', $cert->id) : null,
+                'certificate_url' => $cert ? route('sertifikat.show', ['id' => $cert->id, 'redirect' => 1]) : null,
                 'resignation_history' => $rHistory,
                 'stats' => [
                     'total_hari' => $totalHari,
@@ -652,6 +705,8 @@ class EmployeeController extends Controller
             'monthlyProgresses',
             'monthlyProgressPendingCount',
             'progressStudentsPayload',
+            'attentionStudentsPayload',
+            'attentionCount',
             'historyStudents'
         ));
     }
@@ -849,8 +904,23 @@ class EmployeeController extends Controller
             return back()->with('success', "Izin WFH untuk {$studentProfile->full_name} berhasil dicabut.");
         }
 
+        $internStart = $studentProfile->start_date ? Carbon::parse($studentProfile->start_date)->toDateString() : null;
+        $internEnd = $studentProfile->end_date ? Carbon::parse($studentProfile->end_date)->toDateString() : null;
+        $internStartLabel = $internStart ? Carbon::parse($internStart)->format('d/m/Y') : '-';
+        $internEndLabel = $internEnd ? Carbon::parse($internEnd)->format('d/m/Y') : '-';
+
         if ($mode === 'today') {
             $today = Carbon::today()->toDateString();
+
+            if (($internStart && $today < $internStart) || ($internEnd && $today > $internEnd)) {
+                $errMsg = "Izin WFH hari ini tidak dapat diatur karena hari ini berada di luar periode magang peserta ({$internStartLabel} s.d. {$internEndLabel}).";
+                if ($request->ajax() || $request->wantsJson()) {
+                    return response()->json(['success' => false, 'message' => $errMsg], 422);
+                }
+
+                return back()->with('error', $errMsg);
+            }
+
             $studentProfile->update([
                 'wfh_start_date' => $today,
                 'wfh_end_date' => $today,
@@ -891,6 +961,15 @@ class EmployeeController extends Controller
 
             $startDate = Carbon::parse($request->wfh_start_date)->toDateString();
             $endDate = Carbon::parse($request->wfh_end_date)->toDateString();
+
+            if (($internStart && $startDate < $internStart) || ($internEnd && $endDate > $internEnd)) {
+                $errMsg = "Rentang tanggal WFH harus berada di dalam periode magang peserta ({$internStartLabel} s.d. {$internEndLabel}).";
+                if ($request->ajax() || $request->wantsJson()) {
+                    return response()->json(['success' => false, 'message' => $errMsg], 422);
+                }
+
+                return back()->with('error', $errMsg);
+            }
 
             $studentProfile->update([
                 'wfh_start_date' => $startDate,

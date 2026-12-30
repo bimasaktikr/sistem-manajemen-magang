@@ -235,6 +235,13 @@
                                 <span class="text-xs text-gray-400">{{ $adminUsers->count() }}</span>
                             </button>
                         </li>
+                        <li>
+                            <button onclick="showUserTable('registered'); closeSidebarMobile();" id="side-nav-registered"
+                                class="sidebar-nav-link w-full flex items-center justify-between px-3 py-2 text-gray-600 hover:bg-gray-100 rounded-lg transition">
+                                <span class="flex items-center gap-3"><i class="fa-solid fa-users w-4 text-center"></i> Semua User</span>
+                                <span class="text-xs text-gray-400">{{ $allUsers->count() }}</span>
+                            </button>
+                        </li>
                     </ul>
                 </div>
 
@@ -497,121 +504,7 @@
                 </div>
 
                 <!-- ================= VIEW 1: PENDAFTARAN & SELEKSI MAGANG ================= -->
-                <div id="main-content-pendaftaran" class="main-content-view space-y-4">
-                <!-- ================= DIVISION QUOTA CAROUSEL ================= -->
-                <div id="quota-carousel-section" class="mb-6">
-                    <div class="flex items-center justify-between mb-3 px-1">
-                        <h3 class="text-xs font-bold text-gray-500 uppercase tracking-widest flex items-center gap-2">
-                            <i class="fa-solid fa-chart-pie text-teal-600"></i>
-                            Kapasitas Kuota Divisi
-                        </h3>
-                        <div class="flex gap-1">
-                            <button onclick="document.getElementById('quota-carousel').scrollBy({left: -200, behavior: 'smooth'})" class="w-6 h-6 rounded-full bg-white border border-gray-200 flex items-center justify-center text-gray-400 hover:text-black shadow-sm">
-                                <i class="fa-solid fa-chevron-left text-[10px]"></i>
-                            </button>
-                            <button onclick="document.getElementById('quota-carousel').scrollBy({left: 200, behavior: 'smooth'})" class="w-6 h-6 rounded-full bg-white border border-gray-200 flex items-center justify-center text-gray-400 hover:text-black shadow-sm">
-                                <i class="fa-solid fa-chevron-right text-[10px]"></i>
-                            </button>
-                        </div>
-                    </div>
-                    <div id="quota-carousel" class="flex items-start gap-4 overflow-x-auto pb-4 custom-scrollbar snap-x snap-mandatory scroll-smooth">
-                        @foreach($divisis as $div)
-                        @php
-                            $summary = $div->quota_summary ?? $div->getQuotaScheduleSummary();
-                            $terisiCount = $summary['occupied_today'];
-                            $kuotaMax = max(1, $div->kuota);
-                            $percentage = min(100, round(($terisiCount / $kuotaMax) * 100));
-                            $isFull = $terisiCount >= $div->kuota;
-                            $nextLeaving = $summary['next_leaving'];
-                            $nextUpcoming = $summary['next_upcoming'];
-                            $extraLeaving = $summary['extra_leaving'];
-                            $extraUpcoming = $summary['extra_upcoming'];
-                            $hasMore = $summary['has_more'];
-                            $extraTotalPeople = $summary['extra_total_people'];
-                            $dropdownId = 'carousel-quota-more-' . $div->id;
-                        @endphp
-                        <div class="flex-none w-[265px] sm:w-[285px] snap-start">
-                            <div class="card p-4 bg-white border border-gray-100 hover:border-teal-200 transition-colors shadow-sm relative">
-                                <div class="flex items-center justify-between mb-2.5">
-                                    <span class="text-[10px] font-bold text-gray-500 uppercase truncate pr-2" title="{{ $div->nama_divisi }}">{{ $div->nama_divisi }}</span>
-                                    <i class="fa-solid fa-circle text-[6px] shrink-0 {{ $isFull ? 'text-rose-500' : 'text-emerald-500' }}" aria-hidden="true"></i>
-                                </div>
-                                <div class="flex items-end justify-between mb-2">
-                                    <div class="flex items-baseline gap-1.5">
-                                        <span class="text-xl font-black text-gray-900">
-                                            {{ $terisiCount }}<span class="text-gray-400 text-sm font-medium">/{{ $div->kuota }}</span>
-                                        </span>
-                                        <span class="text-[10px] font-medium text-gray-500">Hari ini</span>
-                                    </div>
-                                    <div class="text-[10px] font-bold {{ $isFull ? 'text-rose-600' : 'text-teal-600' }}">
-                                        {{ $percentage }}%
-                                    </div>
-                                </div>
-                                <div class="progress-track bg-gray-100 h-1.5 rounded-full overflow-hidden">
-                                    <div class="progress-fill h-full rounded-full {{ $isFull ? 'bg-rose-500' : ($percentage >= 80 ? 'bg-amber-500' : 'bg-teal-500') }}" style="width: {{ $percentage }}%"></div>
-                                </div>
-
-                                <!-- Ringkasan Perubahan Berikutnya -->
-                                <div class="mt-3 pt-2.5 border-t border-gray-100 space-y-1.5 text-[11px] leading-snug">
-                                    <div class="flex items-start gap-1.5 text-gray-700">
-                                        <i class="fa-solid fa-arrow-right-from-bracket text-[10px] mt-0.5 shrink-0 {{ $nextLeaving ? 'text-amber-600' : 'text-gray-400' }}" aria-hidden="true"></i>
-                                        @if($nextLeaving)
-                                            <span><strong class="text-gray-900">{{ $nextLeaving['count'] }} org</strong> selesai pada <strong class="text-gray-900">{{ $nextLeaving['end_label'] }}</strong></span>
-                                        @else
-                                            <span class="text-gray-500">Belum ada peserta aktif</span>
-                                        @endif
-                                    </div>
-                                    <div class="flex items-start gap-1.5 text-gray-700">
-                                        <i class="fa-solid fa-arrow-right-to-bracket text-[10px] mt-0.5 shrink-0 {{ $nextUpcoming ? 'text-teal-600' : 'text-gray-400' }}" aria-hidden="true"></i>
-                                        @if($nextUpcoming)
-                                            <span><strong class="text-gray-900">{{ $nextUpcoming['count'] }} org</strong> masuk <strong class="text-gray-900">{{ $nextUpcoming['range_label'] }}</strong></span>
-                                        @else
-                                            <span class="text-gray-500">Belum ada jadwal masuk</span>
-                                        @endif
-                                    </div>
-                                </div>
-
-                                @if($hasMore)
-                                <div class="mt-2 pt-2 border-t border-dashed border-gray-100">
-                                    <button type="button"
-                                        onclick="toggleQuotaDropdown('{{ $dropdownId }}', this)"
-                                        aria-expanded="false"
-                                        aria-controls="{{ $dropdownId }}"
-                                        class="cursor-pointer w-full flex items-center justify-between text-[11px] font-semibold text-teal-700 hover:text-teal-900 py-1 px-1.5 -mx-1.5 rounded-md hover:bg-teal-50/70 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700">
-                                        <span>+{{ $extraTotalPeople }} peserta lainnya</span>
-                                        <i class="fa-solid fa-chevron-down text-[9px] transition-transform duration-150" data-quota-chevron aria-hidden="true"></i>
-                                    </button>
-                                    <div id="{{ $dropdownId }}" class="hidden mt-2 pt-2 border-t border-gray-100 space-y-2 text-[11px]">
-                                        @if(!empty($extraLeaving))
-                                        <div class="space-y-1">
-                                            <div class="text-[10px] font-bold uppercase tracking-wide text-gray-500">Selesai Berikutnya</div>
-                                            @foreach($extraLeaving as $item)
-                                            <div class="flex items-start gap-1.5 text-gray-700">
-                                                <i class="fa-solid fa-arrow-right-from-bracket text-[9px] text-amber-600 mt-1 shrink-0" aria-hidden="true"></i>
-                                                <span><strong class="text-gray-900">{{ $item['count'] }} org</strong> selesai pada <strong class="text-gray-900">{{ $item['end_label'] }}</strong></span>
-                                            </div>
-                                            @endforeach
-                                        </div>
-                                        @endif
-                                        @if(!empty($extraUpcoming))
-                                        <div class="space-y-1">
-                                            <div class="text-[10px] font-bold uppercase tracking-wide text-gray-500">Jadwal Masuk Lainnya</div>
-                                            @foreach($extraUpcoming as $item)
-                                            <div class="flex items-start gap-1.5 text-gray-700">
-                                                <i class="fa-solid fa-arrow-right-to-bracket text-[9px] text-teal-600 mt-1 shrink-0" aria-hidden="true"></i>
-                                                <span><strong class="text-gray-900">{{ $item['count'] }} org</strong> masuk <strong class="text-gray-900">{{ $item['range_label'] }}</strong></span>
-                                            </div>
-                                            @endforeach
-                                        </div>
-                                        @endif
-                                    </div>
-                                </div>
-                                @endif
-                            </div>
-                        </div>
-                        @endforeach
-                    </div>
-                </div>
+                <div id="main-content-pendaftaran" class="main-content-view space-y-4">    
 
                     <div class="card overflow-hidden">
                         <!-- Card Header & Filter -->
@@ -902,9 +795,15 @@
                                     <span>Admin</span>
                                     <span class="bg-gray-100 text-gray-600 px-1.5 py-0.2 rounded-full text-[10px]">{{ $adminUsers->count() }}</span>
                                 </button>
-                                <button onclick="showUserTable('semua')" id="tab-pill-semua"
+                                <button onclick="showUserTable('registered')" id="tab-pill-registered"
                                     class="role-tab-btn px-3 py-1 rounded-md text-gray-600 hover:text-black transition flex items-center gap-1.5">
                                     <i class="fa-solid fa-users text-xs"></i>
+                                    <span>Terdaftar</span>
+                                    <span class="bg-gray-100 text-gray-600 px-1.5 py-0.2 rounded-full text-[10px]">{{ $allUsers->count() }}</span>
+                                </button>
+                                <button onclick="showUserTable('semua')" id="tab-pill-semua"
+                                    class="role-tab-btn px-3 py-1 rounded-md text-gray-600 hover:text-black transition flex items-center gap-1.5">
+                                    <i class="fa-solid fa-layer-group text-xs"></i>
                                     <span>Semua</span>
                                 </button>
                             </div>
@@ -1123,6 +1022,136 @@
                                         @empty
                                         <tr>
                                             <td colspan="3" class="text-center py-8 text-gray-400">Belum ada data admin</td>
+                                        </tr>
+                                        @endforelse
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- SUB-TABLE: REGISTERED USERS (ALL ROLES) -->
+                        <div id="user-table-registered" class="user-table hidden">
+                            <div class="px-6 py-3 bg-[#fafafa] border-b border-gray-100 flex items-center justify-between text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                                <span>Daftar Pengguna Terdaftar ({{ $allUsers->count() }})</span>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-xs text-left text-gray-600 responsive-table">
+                                    <thead class="text-[11px] text-gray-400 uppercase bg-white font-semibold border-b border-gray-100">
+                                        <tr>
+                                            <th scope="col" class="px-6 py-3">Akun Pengguna</th>
+                                            <th scope="col" class="px-6 py-3">Instansi / Divisi</th>
+                                            <th scope="col" class="px-6 py-3">Role & Terdaftar</th>
+                                            <th scope="col" class="px-6 py-3 text-right">Tindakan</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-gray-100">
+                                        @forelse ($allUsers as $user)
+                                        @php
+                                            $displayName = match($user->role) {
+                                                'siswa' => $user->siswaProfile->nama_lengkap ?? $user->username,
+                                                'pegawai' => $user->pegawaiProfile->nama_lengkap ?? $user->username,
+                                                'calon_peserta' => $user->participantProfile->full_name ?? $user->username,
+                                                default => $user->username,
+                                            };
+                                            $avatarClass = match($user->role) {
+                                                'siswa' => 'bg-blue-50 text-blue-600 border-blue-100',
+                                                'pegawai' => 'bg-emerald-50 text-emerald-600 border-emerald-100',
+                                                'admin' => 'bg-gray-900 text-white border-gray-900',
+                                                default => 'bg-amber-50 text-amber-700 border-amber-200',
+                                            };
+                                            $roleBadge = match($user->role) {
+                                                'siswa' => ['label' => 'Siswa PKL', 'class' => 'bg-blue-50 text-blue-700 border-blue-200', 'icon' => 'fa-user-graduate'],
+                                                'pegawai' => ['label' => 'Pegawai', 'class' => 'bg-emerald-50 text-emerald-700 border-emerald-200', 'icon' => 'fa-user-tie'],
+                                                'admin' => ['label' => 'Admin', 'class' => 'bg-gray-100 text-gray-800 border-gray-200', 'icon' => 'fa-shield-halved'],
+                                                default => ['label' => 'Calon Peserta', 'class' => 'bg-amber-50 text-amber-800 border-amber-200', 'icon' => 'fa-user-clock'],
+                                            };
+                                        @endphp
+                                        <tr class="hover:bg-gray-50/70 transition-colors search-row">
+                                            <td data-label="Akun Pengguna" class="px-6 py-3.5">
+                                                <div class="flex items-center gap-3">
+                                                    <div class="w-8 h-8 rounded-lg {{ $avatarClass }} font-bold flex items-center justify-center text-xs border">
+                                                        {{ strtoupper(substr($displayName, 0, 1)) }}
+                                                    </div>
+                                                    <div>
+                                                        <div class="font-bold text-gray-900 searchable-text">
+                                                            {{ $displayName }}
+                                                        </div>
+                                                        <div class="text-gray-400 text-[11px] font-mono searchable-text">
+                                                            {{ '@' . $user->username }}@if($user->email) · {{ $user->email }}@endif
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td data-label="Instansi / Divisi" class="px-6 py-3.5 font-medium text-gray-700 searchable-text">
+                                                @if($user->role === 'siswa')
+                                                    <div>{{ $user->siswaProfile->asal_pkl ?? '-' }}</div>
+                                                    @if(!empty($user->siswaProfile?->major))
+                                                        <div class="text-[11px] text-gray-400 font-normal">{{ $user->siswaProfile->major }}</div>
+                                                    @endif
+                                                @elseif($user->role === 'pegawai')
+                                                    <div>{{ $user->pegawaiProfile?->divisi?->nama_divisi ?? 'Semua Divisi (Akses Penuh)' }}</div>
+                                                    @if(!empty($user->pegawaiProfile?->gedung?->nama))
+                                                        <div class="text-[11px] text-gray-400 font-normal">{{ $user->pegawaiProfile->gedung->nama }}</div>
+                                                    @endif
+                                                @elseif($user->role === 'calon_peserta')
+                                                    <div>{{ $user->participantProfile->institution ?? '-' }}</div>
+                                                    @if(!empty($user->participantProfile?->major))
+                                                        <div class="text-[11px] text-gray-400 font-normal">{{ $user->participantProfile->major }}</div>
+                                                    @endif
+                                                @else
+                                                    <div class="text-gray-500">Superadmin BPS</div>
+                                                @endif
+                                            </td>
+                                            <td data-label="Role & Terdaftar" class="px-6 py-3.5 searchable-text">
+                                                <div class="flex flex-col items-end md:items-start gap-1">
+                                                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full {{ $roleBadge['class'] }} text-[11px] font-medium border">
+                                                        <i class="fa-solid {{ $roleBadge['icon'] }} text-[9px]"></i>
+                                                        {{ $roleBadge['label'] }}
+                                                    </span>
+                                                    @if($user->created_at)
+                                                        <span class="text-[11px] text-gray-400">{{ $user->created_at->format('d M Y') }}</span>
+                                                    @endif
+                                                </div>
+                                            </td>
+                                            <td data-label="Aksi" class="px-6 py-3.5 text-right actions-cell">
+                                                <div class="flex items-center justify-end gap-1.5">
+                                                    @if($user->role === 'siswa')
+                                                        @php
+                                                            $rawStart = $user->siswaProfile?->start_date ? \Carbon\Carbon::parse($user->siswaProfile->start_date)->format('Y-m-d') : '';
+                                                            $rawEnd = $user->siswaProfile?->end_date ? \Carbon\Carbon::parse($user->siswaProfile->end_date)->format('Y-m-d') : '';
+                                                        @endphp
+                                                        <button onclick="openEditUser('{{ route('admin.users.update', $user->id) }}','{{ $user->username }}','{{ $user->role }}','{{ addslashes($user->siswaProfile->nama_lengkap ?? '') }}','{{ addslashes($user->siswaProfile->asal_pkl ?? '') }}','{{ $user->siswaProfile->gedung_id ?? '' }}','','{{ $rawStart }}','{{ $rawEnd }}','{{ addslashes($user->siswaProfile->major ?? '') }}')"
+                                                            class="p-1.5 border border-gray-200 rounded-lg hover:bg-gray-100 text-gray-600 transition" title="Edit Siswa / Ubah Periode Magang">
+                                                            <i class="fa-solid fa-pen text-xs"></i>
+                                                        </button>
+                                                    @elseif($user->role === 'pegawai')
+                                                        <button onclick="openEditUser('{{ route('admin.users.update', $user->id) }}','{{ $user->username }}','{{ $user->role }}','{{ addslashes($user->pegawaiProfile->nama_lengkap ?? '') }}','','{{ $user->pegawaiProfile->gedung_id ?? '' }}','{{ $user->pegawaiProfile->divisi_id ?? '' }}')"
+                                                            class="p-1.5 border border-gray-200 rounded-lg hover:bg-gray-100 text-gray-600 transition" title="Edit Pegawai">
+                                                            <i class="fa-solid fa-pen text-xs"></i>
+                                                        </button>
+                                                    @elseif($user->role === 'calon_peserta')
+                                                        <button onclick="openEditUser('{{ route('admin.users.update', $user->id) }}','{{ $user->username }}','{{ $user->role }}','','','','')"
+                                                            class="p-1.5 border border-gray-200 rounded-lg hover:bg-gray-100 text-gray-600 transition" title="Edit / Ubah Password Calon Peserta">
+                                                            <i class="fa-solid fa-pen text-xs"></i>
+                                                        </button>
+                                                    @endif
+                                                    @if(Auth::id() !== $user->id)
+                                                        <form action="{{ route('admin.users.delete', $user->id) }}" method="POST" onsubmit="return confirm('Apakah Anda yakin ingin menghapus user: {{ $user->username }}?')" class="inline">
+                                                            @csrf
+                                                            @method('DELETE')
+                                                            <button type="submit" class="p-1.5 border border-rose-200 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition" title="Hapus User">
+                                                                <i class="fa-solid fa-trash-can text-xs"></i>
+                                                            </button>
+                                                        </form>
+                                                    @else
+                                                        <span class="text-[11px] text-gray-400 italic">Akun Anda</span>
+                                                    @endif
+                                                </div>
+                                            </td>
+                                        </tr>
+                                        @empty
+                                        <tr>
+                                            <td colspan="4" class="text-center py-8 text-gray-400">Belum ada pengguna terdaftar</td>
                                         </tr>
                                         @endforelse
                                     </tbody>
@@ -1684,6 +1713,7 @@
                         <option value="siswa">Siswa PKL</option>
                         <option value="pegawai">Pegawai / Staff</option>
                         <option value="admin">Administrator</option>
+                        <option value="calon_peserta">Calon Peserta</option>
                     </select>
                 </div>
 
@@ -2513,6 +2543,8 @@
                 siswa: 'Master Data Siswa PKL',
                 pegawai: 'Master Data Pegawai',
                 admin: 'Master Data Administrator',
+                registered: 'Daftar Semua Pengguna Terdaftar',
+                semua: 'Semua Pengguna (Per Role)',
                 divisi: 'Master Divisi & Kuota Magang',
                 gedung: 'Data Gedung Kantor BPS'
             };
@@ -2558,7 +2590,7 @@
             });
 
             if (roleToShow === 'semua') {
-                document.querySelectorAll('.user-table').forEach(table => {
+                document.querySelectorAll('.user-table:not(#user-table-registered)').forEach(table => {
                     table.classList.remove('hidden');
                 });
             } else {

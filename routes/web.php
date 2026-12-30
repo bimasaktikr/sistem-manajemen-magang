@@ -9,6 +9,7 @@ use App\Http\Controllers\BuildingController;
 use App\Http\Controllers\LeaveTypeController;
 use App\Http\Controllers\InternshipApplicationController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\LogController;
 use App\Http\Controllers\LogbookController;
 use App\Http\Controllers\PegawaiLogbookController;
@@ -39,6 +40,10 @@ Route::post('/login', [AuthController::class, 'login'])->name('login.submit')->m
 Route::get('/register', [AuthController::class, 'showRegister'])->name('register')->middleware('guest');
 Route::get('/register/check-username', [AuthController::class, 'checkUsername'])->name('register.check_username');
 Route::post('/register', [AuthController::class, 'register'])->name('register.submit');
+Route::get('/forgot-password', [PasswordResetController::class, 'showForgotForm'])->middleware('guest')->name('password.request');
+Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLink'])->middleware(['guest', 'throttle:5,1'])->name('password.email');
+Route::get('/reset-password/{token}', [PasswordResetController::class, 'showResetForm'])->middleware('guest')->name('password.reset');
+Route::post('/reset-password', [PasswordResetController::class, 'reset'])->middleware(['guest', 'throttle:5,1'])->name('password.update');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout')->middleware('auth');
 Route::get('/logout', [AuthController::class, 'logout'])->name('logout')->middleware('auth');
 
@@ -150,7 +155,9 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/pendaftaran/{id}/reapply', [InternshipApplicationController::class, 'reapply'])->name('pendaftaran.reapply');
     Route::post('/pendaftaran/{id}/accept-reschedule', [InternshipApplicationController::class, 'acceptReschedule'])->name('pendaftaran.accept_reschedule');
     Route::post('/pendaftaran/{id}/reject-reschedule', [InternshipApplicationController::class, 'rejectReschedule'])->name('pendaftaran.reject_reschedule');
-    Route::get('/sertifikat/{id}', [CertificateController::class, 'show'])->name('sertifikat.show');
+    Route::get('/sertifikat', [CertificateController::class, 'index'])->name('sertifikat.index');
+    Route::post('/sertifikat/buka', [CertificateController::class, 'open'])->name('sertifikat.open');
+    Route::get('/sertifikat/{id}', [CertificateController::class, 'show'])->whereNumber('id')->name('sertifikat.show');
 });
 
 // Fallback langsung untuk melihat / download berkas storage publik (CV, Portofolio, Berkas Izin, Foto Absen)

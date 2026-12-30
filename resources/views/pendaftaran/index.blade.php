@@ -1751,9 +1751,10 @@
 							</div>
 							@endif
 
-							@if($hist->certificate && !in_array($hist->status, ['resigned', 'terminated', 'rejected']) &&
-							($hist->status === 'completed' || ($hist->tanggal_selesai &&
-							$hist->tanggal_selesai->lt(now()->startOfDay()))))
+							@php
+								$histCertificate = $hist->certificateForUser(Auth::user()?->id);
+							@endphp
+							@if($histCertificate && !in_array($hist->status, ['resigned', 'terminated', 'rejected']))
 							<!-- Sertifikat Resmi Kelulusan Magang -->
 							<div
 								class="p-4 bg-gradient-to-r from-teal-50 via-emerald-50 to-teal-50 border border-teal-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-2xs">
@@ -1767,24 +1768,28 @@
 											<strong class="text-sm font-bold text-teal-950">Sertifikat Resmi Magang BPS Kota Malang</strong>
 											<span
 												class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 border border-teal-200">
-												Predikat: {{ $hist->certificate->predicate }}
+												Predikat: {{ $histCertificate->predicate }}
 											</span>
 										</div>
 										<p class="text-[11px] text-teal-800 font-mono">
-											No: {{ $hist->certificate->certificate_number }}
+											No: {{ $histCertificate->certificate_number }}
 										</p>
 										<span class="text-[10px] text-teal-600 block">
-											Diterbitkan pada {{ $hist->certificate->issue_date ?
-											\Carbon\Carbon::parse($hist->certificate->issue_date)->translatedFormat('d F Y') : '-' }} oleh {{
-											$hist->certificate->signer_name }} ({{ $hist->certificate->signer_position }})
+											Diterbitkan pada {{ $histCertificate->issue_date ?
+											\Carbon\Carbon::parse($histCertificate->issue_date)->translatedFormat('d F Y') : '-' }} oleh {{
+											$histCertificate->signer_name }} ({{ $histCertificate->signer_position }})
 										</span>
 									</div>
 								</div>
-								<a href="{{ route('sertifikat.show', $hist->certificate->id) }}" target="_blank"
-									class="px-4 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-xs shrink-0 self-start sm:self-auto active:scale-95">
-									<i class="fa-solid fa-print text-xs"></i>
-									<span>Buka & Cetak Sertifikat</span>
-								</a>
+								<form method="POST" action="{{ route('sertifikat.open') }}" target="_blank" class="shrink-0 self-start sm:self-auto">
+									@csrf
+									<input type="hidden" name="certificate_id" value="{{ $histCertificate->id }}">
+									<button type="submit"
+										class="cursor-pointer px-4 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-xs active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700">
+										<i class="fa-solid fa-print text-xs" aria-hidden="true"></i>
+										<span>Buka &amp; Unduh Sertifikat</span>
+									</button>
+								</form>
 							</div>
 							@endif
 

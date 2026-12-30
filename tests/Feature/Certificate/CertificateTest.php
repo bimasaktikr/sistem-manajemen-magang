@@ -4,6 +4,8 @@ namespace Tests\Feature\Certificate;
 
 use App\Models\ApplicationMember;
 use App\Models\Certificate;
+use App\Models\Division;
+use App\Models\EmployeeProfile;
 use App\Models\InternshipApplication;
 use App\Models\StudentMonthlyProgress;
 use App\Models\StudentProfile;
@@ -19,7 +21,7 @@ class CertificateTest extends TestCase
     {
         $student = StudentProfile::factory()->create(array_merge([
             'start_date' => '2026-06-01',
-            'end_date' => '2026-06-30',
+            'end_date' => '2026-06-15',
             'full_name' => 'Dian Puspita',
         ], $profile));
 
@@ -231,6 +233,123 @@ class CertificateTest extends TestCase
         $this->assertDatabaseCount('certificates', 0);
     }
 
+    public function test_certificate_cannot_be_issued_before_internship_end_date(): void
+    {
+        $pegawai = User::factory()->pegawai()->create();
+        $student = $this->studentWithCompleteProgress([
+            'start_date' => '2026-06-01',
+            'end_date' => '2026-06-30',
+        ]);
+
+        $this->actingAs($pegawai)
+            ->from('/pegawai/rekap-absensi')
+            ->post('/pegawai/sertifikat/terbitkan', $this->issuePayload($student))
+            ->assertRedirect('/pegawai/rekap-absensi')
+            ->assertSessionHas('error');
+
+        $this->assertDatabaseCount('certificates', 0);
+        $this->assertSame('siswa', $student->user->fresh()->role);
+    }
+
+    public function test_staff_cannot_issue_certificate_for_student_in_another_division(): void
+    {
+        $ownDivision = Division::factory()->create();
+        $otherDivision = Division::factory()->create();
+        $employee = EmployeeProfile::factory()->create(['division_id' => $ownDivision->id]);
+        $student = $this->studentWithCompleteProgress(['division_id' => $otherDivision->id]);
+
+        $this->actingAs($employee->user)
+            ->from('/pegawai/rekap-absensi')
+            ->post('/pegawai/sertifikat/terbitkan', $this->issuePayload($student))
+            ->assertRedirect('/pegawai/rekap-absensi')
+            ->assertSessionHas('error');
+
+        $this->assertDatabaseCount('certificates', 0);
+    }
+
+    public function test_group_application_stays_approved_until_all_members_receive_certificates(): void
+    {
+        $division = Division::factory()->create();
+        $employee = EmployeeProfile::factory()->create(['division_id' => $division->id]);
+        $memberA = $this->studentWithCompleteProgress(['division_id' => $division->id, 'full_name' => 'Anggota A']);
+        $memberB = $this->studentWithCompleteProgress(['division_id' => $division->id, 'full_name' => 'Anggota B']);
+
+        $application = InternshipApplication::factory()->approved()->create([
+            'leader_user_id' => $memberA->user_id,
+            'division_id' => $division->id,
+            'type' => 'kelompok',
+            'start_date' => '2026-06-01',
+            'end_date' => '2026-06-15',
+        ]);
+        ApplicationMember::factory()->leader()->create([
+            'application_id' => $application->id,
+            'user_id' => $memberA->user_id,
+        ]);
+        ApplicationMember::factory()->create([
+            'application_id' => $application->id,
+            'user_id' => $memberB->user_id,
+        ]);
+
+        // Terbitkan untuk Anggota A: aplikasi kelompok masih approved, Anggota B belum punya sertifikat
+        $this->actingAs($employee->user)
+            ->post('/pegawai/sertifikat/terbitkan', $this->issuePayload($memberA, ['certificate_number' => 'B-001/2026']))
+            ->assertSessionHas('success');
+
+        $this->assertSame('approved', $application->fresh()->status);
+        $this->assertNotNull($application->fresh()->certificateForUser($memberA->user_id));
+        $this->assertNull($application->fresh()->certificateForUser($memberB->user_id));
+
+        // Terbitkan untuk Anggota B: sekarang semua anggota sudah menerima sertifikat -> completed
+        $this->actingAs($employee->user)
+            ->post('/pegawai/sertifikat/terbitkan', $this->issuePayload($memberB, ['certificate_number' => 'B-002/2026']))
+            ->assertSessionHas('success');
+
+        $this->assertSame('completed', $application->fresh()->status);
+        $this->assertNotNull($application->fresh()->certificateForUser($memberB->user_id));
+    }
+
+    public function test_reapplied_alumni_certificate_does_not_overwrite_previous_certificate(): void
+    {
+        $division = Division::factory()->create();
+        $employee = EmployeeProfile::factory()->create(['division_id' => $division->id]);
+        $student = $this->studentWithCompleteProgress(['division_id' => $division->id]);
+
+        $firstApp = InternshipApplication::factory()->create([
+            'leader_user_id' => $student->user_id,
+            'division_id' => $division->id,
+            'start_date' => '2026-01-01',
+            'end_date' => '2026-02-28',
+            'status' => 'completed',
+        ]);
+        Certificate::factory()->create([
+            'user_id' => $student->user_id,
+            'student_id' => $student->id,
+            'application_id' => $firstApp->id,
+            'certificate_number' => 'B-OLD/2026',
+        ]);
+
+        $secondApp = InternshipApplication::factory()->approved()->create([
+            'leader_user_id' => $student->user_id,
+            'division_id' => $division->id,
+            'start_date' => '2026-06-01',
+            'end_date' => '2026-06-15',
+        ]);
+
+        $this->actingAs($employee->user)
+            ->post('/pegawai/sertifikat/terbitkan', $this->issuePayload($student, ['certificate_number' => 'B-NEW/2026']))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseCount('certificates', 2);
+        $this->assertDatabaseHas('certificates', [
+            'application_id' => $firstApp->id,
+            'certificate_number' => 'B-OLD/2026',
+        ]);
+        $this->assertDatabaseHas('certificates', [
+            'application_id' => $secondApp->id,
+            'certificate_number' => 'B-NEW/2026',
+        ]);
+    }
+
     public function test_certificate_can_be_viewed_by_its_owner(): void
     {
         $certificate = Certificate::factory()->create(['student_name' => 'Dian Puspita']);
@@ -240,6 +359,41 @@ class CertificateTest extends TestCase
             ->assertOk()
             ->assertSee('Dian Puspita')
             ->assertSee($certificate->certificate_number);
+    }
+
+    public function test_owner_can_view_certificate_via_clean_sertifikat_url(): void
+    {
+        $certificate = Certificate::factory()->create(['student_name' => 'Zena Agustania']);
+
+        $this->actingAs($certificate->user)
+            ->get('/sertifikat')
+            ->assertOk()
+            ->assertSee('Zena Agustania')
+            ->assertSee($certificate->certificate_number);
+    }
+
+    public function test_opening_certificate_via_post_redirects_to_clean_sertifikat_url(): void
+    {
+        $certificate = Certificate::factory()->create(['student_name' => 'Zena Agustania']);
+
+        $this->actingAs($certificate->user)
+            ->post('/sertifikat/buka', ['certificate_id' => $certificate->id])
+            ->assertRedirect(route('sertifikat.index'));
+
+        $this->actingAs($certificate->user)
+            ->get('/sertifikat')
+            ->assertOk()
+            ->assertSee('Zena Agustania');
+    }
+
+    public function test_other_participant_cannot_open_someone_elses_certificate_via_post(): void
+    {
+        $certificate = Certificate::factory()->create();
+        $other = User::factory()->calonPeserta()->create();
+
+        $this->actingAs($other)
+            ->post('/sertifikat/buka', ['certificate_id' => $certificate->id])
+            ->assertForbidden();
     }
 
     public function test_certificate_is_forbidden_for_other_participants(): void

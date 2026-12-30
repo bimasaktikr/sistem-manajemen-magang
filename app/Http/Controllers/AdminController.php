@@ -28,6 +28,12 @@ class AdminController extends Controller
         $siswaUsers = User::with('siswaProfile.gedung')->where('role', 'siswa')->get();
         $pegawaiUsers = User::with(['pegawaiProfile.gedung', 'pegawaiProfile.divisi'])->where('role', 'pegawai')->get();
         $adminUsers = User::where('role', 'admin')->get();
+        $allUsers = User::with([
+            'siswaProfile.gedung',
+            'pegawaiProfile.gedung',
+            'pegawaiProfile.divisi',
+            'participantProfile',
+        ])->latest()->get();
         $gedungs = Building::all();
         $jamTelat = Setting::where('key', 'jam_telat')->value('value') ?? '08:16';
         $allSiswas = StudentProfile::orderBy('full_name')->get();
@@ -55,7 +61,7 @@ class AdminController extends Controller
         $pendaftaranDitutup = $pendaftaranDitutup === '1' || $pendaftaranDitutup === 'true';
 
         return view('admin.dashboard', compact(
-            'siswaUsers', 'pegawaiUsers', 'allSiswas', 'adminUsers', 
+            'siswaUsers', 'pegawaiUsers', 'allSiswas', 'adminUsers', 'allUsers',
             'gedungs', 'jamTelat', 'jenisIzin', 'divisis', 'pendaftarans', 'pendingCount',
             'logbookReviewEnabled', 'pendaftaranDitutup'
         ));
