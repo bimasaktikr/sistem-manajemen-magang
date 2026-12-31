@@ -20,6 +20,7 @@ RUN apt-get update && apt-get install -y \
     nginx \
     supervisor \
     netcat-openbsd \
+    postgresql-client \
     && rm -rf /var/lib/apt/lists/*
 
 # Configure & Install PHP extensions

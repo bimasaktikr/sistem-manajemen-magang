@@ -12,9 +12,11 @@ use App\Models\ApplicationMember;
 use App\Models\ParticipantProfile;
 use App\Models\LeaveType;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Validator;
 use App\Helpers\LogHelper;
@@ -60,10 +62,28 @@ class AdminController extends Controller
         $pendaftaranDitutup = Setting::where('key', 'pendaftaran_ditutup')->value('value');
         $pendaftaranDitutup = $pendaftaranDitutup === '1' || $pendaftaranDitutup === 'true';
 
+        $backupFrequency = Setting::where('key', 'db_backup_frequency')->value('value') ?? 'monthly';
+        if (! in_array($backupFrequency, ['monthly', 'yearly'], true)) {
+            $backupFrequency = 'monthly';
+        }
+
+        $backupConfig = [
+            'enabled' => (Setting::where('key', 'db_backup_enabled')->value('value') ?? '1') !== '0',
+            'frequency' => $backupFrequency,
+            'month' => max(1, min(12, (int) (Setting::where('key', 'db_backup_month')->value('value') ?? 1))),
+            'day' => max(1, min(28, (int) (Setting::where('key', 'db_backup_day')->value('value') ?? 1))),
+            'time' => Setting::where('key', 'db_backup_time')->value('value') ?? '02:00',
+            'last_run_at' => Setting::where('key', 'db_backup_last_run_at')->value('value'),
+            'last_status' => Setting::where('key', 'db_backup_last_status')->value('value'),
+            'last_file' => Setting::where('key', 'db_backup_last_file')->value('value'),
+        ];
+
+        $backupFiles = $this->getBackupFiles();
+
         return view('admin.dashboard', compact(
             'siswaUsers', 'pegawaiUsers', 'allSiswas', 'adminUsers', 'allUsers',
             'gedungs', 'jamTelat', 'jenisIzin', 'divisis', 'pendaftarans', 'pendingCount',
-            'logbookReviewEnabled', 'pendaftaranDitutup'
+            'logbookReviewEnabled', 'pendaftaranDitutup', 'backupConfig', 'backupFiles'
         ));
     }
 
@@ -1471,5 +1491,155 @@ class AdminController extends Controller
             }
             return back()->with('error', 'Terjadi kesalahan: ' . $e->getMessage());
         }
+    }
+
+    private function getBackupFiles(): array
+    {
+        try {
+            $disk = Storage::disk('backups');
+            $files = [];
+
+            foreach ($disk->allFiles() as $path) {
+                if (! str_ends_with(strtolower($path), '.zip')) {
+                    continue;
+                }
+
+                $sizeBytes = $disk->size($path);
+                $lastModified = $disk->lastModified($path);
+
+                $files[] = [
+                    'name' => basename($path),
+                    'path' => $path,
+                    'size_bytes' => $sizeBytes,
+                    'size_human' => $sizeBytes >= 1048576
+                        ? number_format($sizeBytes / 1048576, 2) . ' MB'
+                        : number_format(max(1, $sizeBytes) / 1024, 1) . ' KB',
+                    'modified_at' => Carbon::createFromTimestamp($lastModified, 'Asia/Jakarta')->format('d M Y H:i'),
+                    'timestamp' => $lastModified,
+                ];
+            }
+
+            usort($files, fn ($a, $b) => $b['timestamp'] <=> $a['timestamp']);
+
+            return $files;
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
+    public function runBackup(Request $request)
+    {
+        try {
+            $exitCode = Artisan::call('backup:run', [
+                '--only-db' => true,
+                '--disable-notifications' => true,
+            ]);
+
+            $output = trim((string) Artisan::output());
+            $now = Carbon::now('Asia/Jakarta')->format('d M Y H:i:s') . ' WIB';
+            $latestFile = $this->getBackupFiles()[0]['name'] ?? null;
+
+            if ($exitCode !== 0) {
+                $errorMsg = $output !== '' ? $output : 'Proses backup gagal dijalankan (exit code ' . $exitCode . ').';
+                Setting::updateOrCreate(['key' => 'db_backup_last_run_at'], ['value' => $now]);
+                Setting::updateOrCreate(['key' => 'db_backup_last_status'], ['value' => 'failed']);
+                LogHelper::fail($request, 'Backup Database Gagal', $errorMsg);
+
+                if ($request->ajax() || $request->wantsJson()) {
+                    return response()->json(['success' => false, 'message' => $errorMsg], 500);
+                }
+
+                return back()->with('error', 'Backup database gagal: ' . $errorMsg);
+            }
+
+            Setting::updateOrCreate(['key' => 'db_backup_last_run_at'], ['value' => $now]);
+            Setting::updateOrCreate(['key' => 'db_backup_last_status'], ['value' => 'success']);
+            if ($latestFile) {
+                Setting::updateOrCreate(['key' => 'db_backup_last_file'], ['value' => $latestFile]);
+            }
+
+            $msg = $latestFile
+                ? "Backup database berhasil dibuat ({$latestFile})."
+                : 'Backup database berhasil dibuat.';
+            LogHelper::success($request, 'Backup Database Berhasil', $msg);
+
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => true, 'message' => $msg, 'file' => $latestFile]);
+            }
+
+            return back()->with('success', $msg);
+        } catch (\Throwable $e) {
+            $now = Carbon::now('Asia/Jakarta')->format('d M Y H:i:s') . ' WIB';
+            Setting::updateOrCreate(['key' => 'db_backup_last_run_at'], ['value' => $now]);
+            Setting::updateOrCreate(['key' => 'db_backup_last_status'], ['value' => 'failed']);
+            LogHelper::fail($request, 'Backup Database Error', $e->getMessage());
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => 'Backup gagal: ' . $e->getMessage()], 500);
+            }
+
+            return back()->with('error', 'Backup gagal: ' . $e->getMessage());
+        }
+    }
+
+    public function updateBackupSettings(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'db_backup_enabled' => ['nullable', 'boolean'],
+            'db_backup_frequency' => ['nullable', 'in:monthly,yearly'],
+            'db_backup_month' => ['required_if:db_backup_frequency,yearly', 'nullable', 'integer', 'min:1', 'max:12'],
+            'db_backup_day' => ['required', 'integer', 'min:1', 'max:28'],
+            'db_backup_time' => ['required', 'date_format:H:i'],
+        ], [
+            'db_backup_frequency.in' => 'Frekuensi backup harus bulanan atau tahunan.',
+            'db_backup_month.required_if' => 'Bulan backup tahunan wajib dipilih.',
+            'db_backup_month.min' => 'Bulan backup minimal 1 (Januari).',
+            'db_backup_month.max' => 'Bulan backup maksimal 12 (Desember).',
+            'db_backup_day.required' => 'Tanggal backup wajib diisi.',
+            'db_backup_day.min' => 'Tanggal backup minimal 1.',
+            'db_backup_day.max' => 'Tanggal backup maksimal 28 agar valid di setiap bulan.',
+            'db_backup_time.required' => 'Jam backup wajib diisi.',
+            'db_backup_time.date_format' => 'Format jam backup harus HH:MM (contoh: 02:00).',
+        ]);
+
+        if ($validator->fails()) {
+            LogHelper::invalid($request, 'Update Jadwal Backup (Salah Isi)', $validator->errors());
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'errors' => $validator->errors(), 'message' => $validator->errors()->first()], 422);
+            }
+
+            return back()->withErrors($validator)->withInput();
+        }
+
+        $enabled = $request->boolean('db_backup_enabled') ? '1' : '0';
+        $frequency = $request->input('db_backup_frequency') ?: 'monthly';
+        $month = (string) max(1, min(12, (int) ($request->input('db_backup_month') ?? Setting::where('key', 'db_backup_month')->value('value') ?? 1)));
+        $day = (string) (int) $request->db_backup_day;
+        $time = $request->db_backup_time;
+
+        Setting::updateOrCreate(['key' => 'db_backup_enabled'], ['value' => $enabled]);
+        Setting::updateOrCreate(['key' => 'db_backup_frequency'], ['value' => $frequency]);
+        Setting::updateOrCreate(['key' => 'db_backup_month'], ['value' => $month]);
+        Setting::updateOrCreate(['key' => 'db_backup_day'], ['value' => $day]);
+        Setting::updateOrCreate(['key' => 'db_backup_time'], ['value' => $time]);
+
+        $months = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+        if ($enabled === '1') {
+            $statusLabel = $frequency === 'yearly'
+                ? "Aktif (Tahunan: setiap {$day} {$months[(int) $month]} pukul {$time} WIB)"
+                : "Aktif (Bulanan: setiap tanggal {$day} pukul {$time} WIB)";
+        } else {
+            $statusLabel = 'Nonaktif';
+        }
+        LogHelper::success($request, 'Update Jadwal Backup Berhasil', "Admin mengatur auto-backup: {$statusLabel}");
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json(['success' => true, 'message' => 'Pengaturan auto-backup berhasil disimpan.']);
+        }
+
+        return back()->with('success', "Pengaturan auto-backup berhasil disimpan ({$statusLabel}).");
     }
 }

@@ -11,6 +11,7 @@ use App\Models\Setting;
 use App\Models\StudentProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
@@ -589,5 +590,146 @@ class AdminManagementTest extends TestCase
         $calon->refresh();
         $this->assertSame('calon_peserta', $calon->role);
         $this->assertTrue(Hash::check('baru12345', $calon->password));
+    }
+
+    public function test_admin_dashboard_renders_backup_section_and_docker_volume_instructions(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAs($admin)
+            ->get('/admin/dashboard')
+            ->assertOk()
+            ->assertSee('id="main-content-backup"', false)
+            ->assertSee('Backup Sekarang')
+            ->assertSee('Konfigurasi Auto-Backup')
+            ->assertSee('name="db_backup_frequency"', false)
+            ->assertSee('name="db_backup_month"', false)
+            ->assertSee('docker compose cp app:/var/backups/postgres/. ./backups/')
+            ->assertDontSee('id="backup-last-log-card"', false);
+    }
+
+    public function test_admin_can_update_monthly_and_yearly_backup_settings_and_validates_input(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAs($admin)
+            ->putJson('/admin/backup/settings', [
+                'db_backup_enabled' => '1',
+                'db_backup_frequency' => 'monthly',
+                'db_backup_day' => 15,
+                'db_backup_time' => '03:30',
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertSame('1', Setting::where('key', 'db_backup_enabled')->value('value'));
+        $this->assertSame('monthly', Setting::where('key', 'db_backup_frequency')->value('value'));
+        $this->assertSame('15', Setting::where('key', 'db_backup_day')->value('value'));
+        $this->assertSame('03:30', Setting::where('key', 'db_backup_time')->value('value'));
+
+        $this->actingAs($admin)
+            ->putJson('/admin/backup/settings', [
+                'db_backup_enabled' => '1',
+                'db_backup_frequency' => 'yearly',
+                'db_backup_month' => 12,
+                'db_backup_day' => 20,
+                'db_backup_time' => '04:15',
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertSame('yearly', Setting::where('key', 'db_backup_frequency')->value('value'));
+        $this->assertSame('12', Setting::where('key', 'db_backup_month')->value('value'));
+        $this->assertSame('20', Setting::where('key', 'db_backup_day')->value('value'));
+        $this->assertSame('04:15', Setting::where('key', 'db_backup_time')->value('value'));
+
+        $this->actingAs($admin)
+            ->get('/admin/dashboard')
+            ->assertOk()
+            ->assertSee('Tahunan — Setiap 20 Desember pukul 04:15 WIB');
+
+        $this->actingAs($admin)
+            ->putJson('/admin/backup/settings', [
+                'db_backup_enabled' => '1',
+                'db_backup_frequency' => 'weekly',
+                'db_backup_day' => 15,
+                'db_backup_time' => '03:30',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['db_backup_frequency']);
+
+        $this->actingAs($admin)
+            ->putJson('/admin/backup/settings', [
+                'db_backup_enabled' => '1',
+                'db_backup_frequency' => 'yearly',
+                'db_backup_day' => 15,
+                'db_backup_time' => '03:30',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['db_backup_month']);
+
+        $this->actingAs($admin)
+            ->putJson('/admin/backup/settings', [
+                'db_backup_enabled' => '1',
+                'db_backup_frequency' => 'monthly',
+                'db_backup_day' => 31,
+                'db_backup_time' => '03:30',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['db_backup_day']);
+    }
+
+    public function test_console_schedule_registers_monthly_and_yearly_backup_cron_expressions(): void
+    {
+        Setting::updateOrCreate(['key' => 'db_backup_enabled'], ['value' => '1']);
+        Setting::updateOrCreate(['key' => 'db_backup_frequency'], ['value' => 'monthly']);
+        Setting::updateOrCreate(['key' => 'db_backup_day'], ['value' => '15']);
+        Setting::updateOrCreate(['key' => 'db_backup_time'], ['value' => '03:30']);
+
+        $schedule = new \Illuminate\Console\Scheduling\Schedule();
+        $kernel = $this->app->make(\App\Console\Kernel::class);
+        $method = new \ReflectionMethod($kernel, 'schedule');
+        $method->setAccessible(true);
+        $method->invoke($kernel, $schedule);
+
+        $events = collect($schedule->events());
+        $this->assertCount(2, $events);
+        $this->assertSame('30 3 15 * *', $events->first()->expression);
+
+        Setting::updateOrCreate(['key' => 'db_backup_frequency'], ['value' => 'yearly']);
+        Setting::updateOrCreate(['key' => 'db_backup_month'], ['value' => '12']);
+        Setting::updateOrCreate(['key' => 'db_backup_day'], ['value' => '20']);
+        Setting::updateOrCreate(['key' => 'db_backup_time'], ['value' => '04:15']);
+
+        $yearlySchedule = new \Illuminate\Console\Scheduling\Schedule();
+        $method->invoke($kernel, $yearlySchedule);
+
+        $yearlyEvents = collect($yearlySchedule->events());
+        $this->assertCount(2, $yearlyEvents);
+        $this->assertSame('15 4 20 12 *', $yearlyEvents->first()->expression);
+    }
+
+    public function test_admin_can_trigger_manual_backup_and_non_admin_is_blocked(): void
+    {
+        $pegawai = User::factory()->pegawai()->create();
+        $this->actingAs($pegawai)
+            ->post('/admin/backup/run')
+            ->assertRedirect('/pegawai/rekap-absensi');
+
+        $admin = User::factory()->admin()->create();
+        Artisan::shouldReceive('call')
+            ->once()
+            ->with('backup:run', ['--only-db' => true, '--disable-notifications' => true])
+            ->andReturn(0);
+        Artisan::shouldReceive('output')
+            ->once()
+            ->andReturn('Backup completed!');
+
+        $this->actingAs($admin)
+            ->postJson('/admin/backup/run')
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertSame('success', Setting::where('key', 'db_backup_last_status')->value('value'));
     }
 }
