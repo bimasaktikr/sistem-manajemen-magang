@@ -11,7 +11,9 @@ use App\Models\Setting;
 use App\Models\StudentProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AdminManagementTest extends TestCase
@@ -589,5 +591,343 @@ class AdminManagementTest extends TestCase
         $calon->refresh();
         $this->assertSame('calon_peserta', $calon->role);
         $this->assertTrue(Hash::check('baru12345', $calon->password));
+    }
+
+    public function test_admin_dashboard_renders_backup_section_and_docker_volume_instructions(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAs($admin)
+            ->get('/admin/dashboard')
+            ->assertOk()
+            ->assertSee('id="main-content-backup"', false)
+            ->assertSee('Backup Sekarang')
+            ->assertSee('Konfigurasi Auto-Backup')
+            ->assertSee('name="db_backup_frequency"', false)
+            ->assertSee('name="db_backup_month"', false)
+            ->assertSee('docker compose cp app:/var/backups/postgres/. ./backups/')
+            ->assertDontSee('id="backup-last-log-card"', false);
+    }
+
+    public function test_admin_can_update_monthly_and_yearly_backup_settings_and_validates_input(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAs($admin)
+            ->putJson('/admin/backup/settings', [
+                'db_backup_enabled' => '1',
+                'db_backup_frequency' => 'monthly',
+                'db_backup_day' => 15,
+                'db_backup_time' => '03:30',
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertSame('1', Setting::where('key', 'db_backup_enabled')->value('value'));
+        $this->assertSame('monthly', Setting::where('key', 'db_backup_frequency')->value('value'));
+        $this->assertSame('15', Setting::where('key', 'db_backup_day')->value('value'));
+        $this->assertSame('03:30', Setting::where('key', 'db_backup_time')->value('value'));
+
+        $this->actingAs($admin)
+            ->putJson('/admin/backup/settings', [
+                'db_backup_enabled' => '1',
+                'db_backup_frequency' => 'yearly',
+                'db_backup_month' => 12,
+                'db_backup_day' => 20,
+                'db_backup_time' => '04:15',
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertSame('yearly', Setting::where('key', 'db_backup_frequency')->value('value'));
+        $this->assertSame('12', Setting::where('key', 'db_backup_month')->value('value'));
+        $this->assertSame('20', Setting::where('key', 'db_backup_day')->value('value'));
+        $this->assertSame('04:15', Setting::where('key', 'db_backup_time')->value('value'));
+
+        $this->actingAs($admin)
+            ->get('/admin/dashboard')
+            ->assertOk()
+            ->assertSee('Tahunan — Setiap 20 Desember pukul 04:15 WIB');
+
+        $this->actingAs($admin)
+            ->putJson('/admin/backup/settings', [
+                'db_backup_enabled' => '1',
+                'db_backup_frequency' => 'weekly',
+                'db_backup_day' => 15,
+                'db_backup_time' => '03:30',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['db_backup_frequency']);
+
+        $this->actingAs($admin)
+            ->putJson('/admin/backup/settings', [
+                'db_backup_enabled' => '1',
+                'db_backup_frequency' => 'yearly',
+                'db_backup_day' => 15,
+                'db_backup_time' => '03:30',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['db_backup_month']);
+
+        $this->actingAs($admin)
+            ->putJson('/admin/backup/settings', [
+                'db_backup_enabled' => '1',
+                'db_backup_frequency' => 'monthly',
+                'db_backup_day' => 31,
+                'db_backup_time' => '03:30',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['db_backup_day']);
+    }
+
+    public function test_console_schedule_registers_monthly_and_yearly_backup_cron_expressions(): void
+    {
+        Setting::updateOrCreate(['key' => 'db_backup_enabled'], ['value' => '1']);
+        Setting::updateOrCreate(['key' => 'db_backup_frequency'], ['value' => 'monthly']);
+        Setting::updateOrCreate(['key' => 'db_backup_day'], ['value' => '15']);
+        Setting::updateOrCreate(['key' => 'db_backup_time'], ['value' => '03:30']);
+
+        $schedule = new \Illuminate\Console\Scheduling\Schedule();
+        $kernel = $this->app->make(\App\Console\Kernel::class);
+        $method = new \ReflectionMethod($kernel, 'schedule');
+        $method->setAccessible(true);
+        $method->invoke($kernel, $schedule);
+
+        $events = collect($schedule->events());
+        $this->assertCount(3, $events);
+        $this->assertSame('30 3 15 * *', $events->first()->expression);
+
+        Setting::updateOrCreate(['key' => 'db_backup_frequency'], ['value' => 'yearly']);
+        Setting::updateOrCreate(['key' => 'db_backup_month'], ['value' => '12']);
+        Setting::updateOrCreate(['key' => 'db_backup_day'], ['value' => '20']);
+        Setting::updateOrCreate(['key' => 'db_backup_time'], ['value' => '04:15']);
+
+        $yearlySchedule = new \Illuminate\Console\Scheduling\Schedule();
+        $method->invoke($kernel, $yearlySchedule);
+
+        $yearlyEvents = collect($yearlySchedule->events());
+        $this->assertCount(3, $yearlyEvents);
+        $this->assertSame('15 4 20 12 *', $yearlyEvents->first()->expression);
+    }
+
+    public function test_admin_can_trigger_manual_backup_and_non_admin_is_blocked(): void
+    {
+        $pegawai = User::factory()->pegawai()->create();
+        $this->actingAs($pegawai)
+            ->post('/admin/backup/run')
+            ->assertRedirect('/pegawai/rekap-absensi');
+
+        $admin = User::factory()->admin()->create();
+        Artisan::shouldReceive('call')
+            ->once()
+            ->with('backup:run', ['--only-db' => true, '--disable-notifications' => true])
+            ->andReturn(0);
+        Artisan::shouldReceive('output')
+            ->once()
+            ->andReturn('Backup completed!');
+
+        $this->actingAs($admin)
+            ->postJson('/admin/backup/run')
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertSame('success', Setting::where('key', 'db_backup_last_status')->value('value'));
+    }
+
+    public function test_admin_can_delete_a_backup_file_and_non_admin_is_blocked(): void
+    {
+        Storage::fake('backups');
+        $disk = Storage::disk('backups');
+        $disk->put('Laravel/2026-06-14-02-00-00.zip', 'old-zip');
+        $disk->put('Laravel/2026-06-15-02-00-00.zip', 'new-zip');
+
+        $pegawai = User::factory()->pegawai()->create();
+        $this->actingAs($pegawai)
+            ->delete('/admin/backup/file', ['path' => 'Laravel/2026-06-15-02-00-00.zip'])
+            ->assertRedirect('/pegawai/rekap-absensi');
+        $disk->assertExists('Laravel/2026-06-15-02-00-00.zip');
+
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin)
+            ->deleteJson('/admin/backup/file', ['path' => '../secret.zip'])
+            ->assertUnprocessable();
+
+        $this->actingAs($admin)
+            ->deleteJson('/admin/backup/file', ['path' => 'Laravel/non-existent.zip'])
+            ->assertNotFound();
+
+        $this->actingAs($admin)
+            ->deleteJson('/admin/backup/file', ['path' => 'Laravel/2026-06-15-02-00-00.zip'])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $disk->assertMissing('Laravel/2026-06-15-02-00-00.zip');
+        $disk->assertExists('Laravel/2026-06-14-02-00-00.zip');
+    }
+
+    public function test_admin_can_prune_old_backups_when_more_than_ten_exist(): void
+    {
+        Storage::fake('backups');
+        $disk = Storage::disk('backups');
+        $baseTime = now()->subDays(20)->timestamp;
+
+        for ($i = 1; $i <= 12; $i++) {
+            $path = sprintf('Laravel/backup-%02d.zip', $i);
+            $disk->put($path, 'zip-' . $i);
+            touch($disk->path($path), $baseTime + ($i * 60));
+        }
+
+        $pegawai = User::factory()->pegawai()->create();
+        $this->actingAs($pegawai)
+            ->post('/admin/backup/prune')
+            ->assertRedirect('/pegawai/rekap-absensi');
+        $this->assertCount(12, $disk->allFiles());
+
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin)
+            ->postJson('/admin/backup/prune')
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('deleted', 2)
+            ->assertJsonPath('remaining', 10);
+
+        $disk->assertMissing('Laravel/backup-01.zip');
+        $disk->assertMissing('Laravel/backup-02.zip');
+        for ($i = 3; $i <= 12; $i++) {
+            $disk->assertExists(sprintf('Laravel/backup-%02d.zip', $i));
+        }
+
+        $this->actingAs($admin)
+            ->postJson('/admin/backup/prune')
+            ->assertOk()
+            ->assertJsonPath('deleted', 0)
+            ->assertJsonPath('remaining', 10);
+    }
+
+    public function test_artisan_backup_prune_command_keeps_only_ten_newest_backups(): void
+    {
+        Storage::fake('backups');
+        $disk = Storage::disk('backups');
+        $baseTime = now()->subDays(20)->timestamp;
+
+        for ($i = 1; $i <= 13; $i++) {
+            $path = sprintf('Laravel/backup-%02d.zip', $i);
+            $disk->put($path, 'zip-' . $i);
+            touch($disk->path($path), $baseTime + ($i * 60));
+        }
+
+        $this->artisan('backup:prune', ['--keep' => 10])
+            ->assertExitCode(0);
+
+        $disk->assertMissing('Laravel/backup-01.zip');
+        $disk->assertMissing('Laravel/backup-02.zip');
+        $disk->assertMissing('Laravel/backup-03.zip');
+        for ($i = 4; $i <= 13; $i++) {
+            $disk->assertExists(sprintf('Laravel/backup-%02d.zip', $i));
+        }
+    }
+
+    public function test_manual_backup_run_prunes_old_backups_over_ten(): void
+    {
+        Storage::fake('backups');
+        $disk = Storage::disk('backups');
+        $baseTime = now()->subDays(20)->timestamp;
+
+        for ($i = 1; $i <= 11; $i++) {
+            $path = sprintf('Laravel/backup-%02d.zip', $i);
+            $disk->put($path, 'zip-' . $i);
+            touch($disk->path($path), $baseTime + ($i * 60));
+        }
+
+        $admin = User::factory()->admin()->create();
+        Artisan::shouldReceive('call')
+            ->once()
+            ->with('backup:run', ['--only-db' => true, '--disable-notifications' => true])
+            ->andReturn(0);
+        Artisan::shouldReceive('output')
+            ->once()
+            ->andReturn('Backup completed!');
+
+        $this->actingAs($admin)
+            ->postJson('/admin/backup/run')
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $disk->assertMissing('Laravel/backup-01.zip');
+        $this->assertCount(10, $disk->allFiles());
+    }
+
+    public function test_admin_can_configure_backup_retention_limit_and_pruning_uses_it(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAs($admin)
+            ->putJson('/admin/backup/settings', [
+                'db_backup_enabled' => '1',
+                'db_backup_frequency' => 'monthly',
+                'db_backup_day' => 15,
+                'db_backup_time' => '03:30',
+                'db_backup_max_files' => 0,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['db_backup_max_files']);
+
+        $this->actingAs($admin)
+            ->putJson('/admin/backup/settings', [
+                'db_backup_enabled' => '1',
+                'db_backup_frequency' => 'monthly',
+                'db_backup_day' => 15,
+                'db_backup_time' => '03:30',
+                'db_backup_max_files' => 101,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['db_backup_max_files']);
+
+        $this->actingAs($admin)
+            ->putJson('/admin/backup/settings', [
+                'db_backup_enabled' => '1',
+                'db_backup_frequency' => 'monthly',
+                'db_backup_day' => 15,
+                'db_backup_time' => '03:30',
+                'db_backup_max_files' => 3,
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertSame('3', Setting::where('key', 'db_backup_max_files')->value('value'));
+
+        Storage::fake('backups');
+        $disk = Storage::disk('backups');
+        $baseTime = now()->subDays(10)->timestamp;
+
+        for ($i = 1; $i <= 5; $i++) {
+            $path = sprintf('Laravel/backup-%02d.zip', $i);
+            $disk->put($path, 'zip-' . $i);
+            touch($disk->path($path), $baseTime + ($i * 60));
+        }
+
+        $this->actingAs($admin)
+            ->get('/admin/dashboard')
+            ->assertOk()
+            ->assertSee('Hapus Backup Lama (> 3)', false);
+
+        $this->actingAs($admin)
+            ->postJson('/admin/backup/prune')
+            ->assertOk()
+            ->assertJsonPath('deleted', 2)
+            ->assertJsonPath('remaining', 3);
+
+        $disk->assertMissing('Laravel/backup-01.zip');
+        $disk->assertMissing('Laravel/backup-02.zip');
+        $disk->assertExists('Laravel/backup-03.zip');
+        $disk->assertExists('Laravel/backup-04.zip');
+        $disk->assertExists('Laravel/backup-05.zip');
+
+        $disk->put('Laravel/backup-06.zip', 'zip-6');
+        touch($disk->path('Laravel/backup-06.zip'), $baseTime + 360);
+
+        $this->artisan('backup:prune')->assertExitCode(0);
+        $disk->assertMissing('Laravel/backup-03.zip');
+        $this->assertCount(3, $disk->allFiles());
     }
 }
