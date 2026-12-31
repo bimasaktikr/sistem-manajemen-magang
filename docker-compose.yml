@@ -10,6 +10,7 @@ services:
     volumes:
       - .:/var/www/html
       - /var/www/html/vendor
+      - db_backups:/var/backups/postgres
     environment:
       - DB_CONNECTION=pgsql
       - DB_HOST=db
@@ -68,6 +69,8 @@ networks:
 
 volumes:
   pg_data:
+    driver: local
+  db_backups:
     driver: local
 
 secrets:

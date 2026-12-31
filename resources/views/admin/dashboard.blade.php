@@ -321,6 +321,13 @@
                     <h3 class="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-2 px-2">Monitoring</h3>
                     <ul class="space-y-1 text-sm font-medium">
                         <li>
+                            <button onclick="showMainContent('backup'); closeSidebarMobile();" id="side-nav-backup"
+                                class="sidebar-nav-link w-full flex items-center justify-between px-3 py-2 text-gray-600 hover:bg-gray-100 rounded-lg transition">
+                                <span class="flex items-center gap-3"><i class="fa-solid fa-database w-4 text-center"></i> Backup Database</span>
+                                <span class="text-xs text-gray-400">{{ count($backupFiles ?? []) }}</span>
+                            </button>
+                        </li>
+                        <li>
                             <a href="{{ route('admin.logs') }}"
                                 class="w-full flex items-center justify-between px-3 py-2 text-gray-600 hover:bg-gray-100 rounded-lg transition">
                                 <span class="flex items-center gap-3"><i class="fa-solid fa-shield-halved w-4 text-center"></i> Log Aktivitas</span>
@@ -1372,6 +1379,259 @@
                                     @empty
                                     <tr>
                                         <td colspan="4" class="px-6 py-12 text-center text-gray-400">Belum ada data gedung presensi</td>
+                                    </tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ================= VIEW 5: BACKUP DATABASE POSTGRESQL ================= -->
+                <div id="main-content-backup" class="main-content-view hidden space-y-4">
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <!-- Card 1: Status & Manual Backup -->
+                        <div class="card p-5 space-y-4 bg-white">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-10 h-10 rounded-xl bg-gray-900 text-white flex items-center justify-center shrink-0">
+                                        <i class="fa-solid fa-database text-sm"></i>
+                                    </div>
+                                    <div>
+                                        <h3 class="text-sm font-bold text-gray-900">Backup Database PostgreSQL</h3>
+                                        <p class="text-xs text-gray-400">Menggunakan <span class="font-mono text-gray-600">spatie/laravel-backup</span> (zip ke volume Docker)</p>
+                                    </div>
+                                </div>
+                                @if(($backupConfig['enabled'] ?? true))
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-medium border border-emerald-200">
+                                        <i class="fa-solid fa-circle-check text-[9px]"></i> Auto-Backup Aktif
+                                    </span>
+                                @else
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[11px] font-medium border border-gray-200">
+                                        <i class="fa-solid fa-circle-pause text-[9px]"></i> Nonaktif
+                                    </span>
+                                @endif
+                            </div>
+
+                            @php
+                                $backupFrequency = old('db_backup_frequency', $backupConfig['frequency'] ?? 'monthly');
+                                $backupMonth = (int) old('db_backup_month', $backupConfig['month'] ?? 1);
+                                $indonesianMonths = [
+                                    1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+                                    5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+                                    9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+                                ];
+                            @endphp
+                            <div class="p-3.5 bg-[#fafafa] border border-gray-100 rounded-xl space-y-2 text-xs">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-gray-600">Jadwal Auto-Backup</span>
+                                    <span class="font-semibold text-gray-900 text-right">
+                                        @if(($backupConfig['enabled'] ?? true))
+                                            @if(($backupConfig['frequency'] ?? 'monthly') === 'yearly')
+                                                Tahunan — Setiap {{ $backupConfig['day'] ?? 1 }} {{ $indonesianMonths[$backupConfig['month'] ?? 1] ?? 'Januari' }} pukul {{ $backupConfig['time'] ?? '02:00' }} WIB
+                                            @else
+                                                Bulanan — Setiap tanggal {{ $backupConfig['day'] ?? 1 }} pukul {{ $backupConfig['time'] ?? '02:00' }} WIB
+                                            @endif
+                                        @else
+                                            Dijeda (manual saja)
+                                        @endif
+                                    </span>
+                                </div>
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-gray-500">Backup Terakhir</span>
+                                    <span class="font-medium text-gray-800">{{ $backupConfig['last_run_at'] ?? 'Belum pernah dijalankan' }}</span>
+                                </div>
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-gray-500">File Terakhir</span>
+                                    <span class="font-mono text-[11px] text-gray-700 truncate max-w-[220px]">{{ $backupConfig['last_file'] ?? '-' }}</span>
+                                </div>
+                            </div>
+
+                            <form method="POST" action="{{ route('admin.backup.run') }}" class="flex items-center justify-between gap-3 pt-1">
+                                @csrf
+                                <span class="text-[11px] text-gray-400">Simpan ke <span class="font-mono text-gray-600">/var/backups/postgres</span></span>
+                                <button type="submit"
+                                    class="text-xs font-semibold bg-gray-900 text-white hover:bg-black px-4 py-2 rounded-lg flex items-center gap-2 transition shrink-0">
+                                    <i class="fa-solid fa-cloud-arrow-down text-xs"></i> Backup Sekarang
+                                </button>
+                            </form>
+                        </div>
+
+                        <!-- Card 2: Konfigurasi Jadwal Auto-Backup -->
+                        <div class="card p-5 space-y-4 bg-white">
+                            <div>
+                                <h3 class="text-sm font-bold text-gray-900">Konfigurasi Auto-Backup</h3>
+                                <p class="text-xs text-gray-600">Pilih jadwal bulanan atau tahunan beserta tanggal dan jam eksekusi otomatis (WIB)</p>
+                            </div>
+
+                            <form method="POST" action="{{ route('admin.backup.settings') }}" class="space-y-3.5">
+                                @csrf
+                                @method('PUT')
+                                <div class="flex items-center justify-between p-3 bg-[#fafafa] border border-gray-100 rounded-xl">
+                                    <div>
+                                        <div class="text-xs font-semibold text-gray-800">Aktifkan Auto-Backup</div>
+                                        <div class="text-[11px] text-gray-600">Dijalankan oleh Laravel Scheduler di container</div>
+                                    </div>
+                                    <label class="relative inline-flex items-center cursor-pointer">
+                                        <input type="checkbox" name="db_backup_enabled" value="1" class="sr-only peer"
+                                            {{ ($backupConfig['enabled'] ?? true) ? 'checked' : '' }}>
+                                        <div class="w-9 h-5 bg-gray-200 peer-focus-visible:ring-2 peer-focus-visible:ring-gray-900 peer-focus-visible:ring-offset-1 rounded-full peer peer-checked:bg-emerald-600 transition after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+                                    </label>
+                                </div>
+
+                                <fieldset>
+                                    <legend class="block text-xs font-medium text-gray-700 mb-1.5">Frekuensi Backup</legend>
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <label class="relative cursor-pointer">
+                                            <input type="radio" name="db_backup_frequency" value="monthly" class="sr-only peer"
+                                                onchange="toggleBackupFrequencyFields()"
+                                                {{ $backupFrequency === 'monthly' ? 'checked' : '' }}>
+                                            <div class="px-3 py-2 rounded-lg border border-gray-200 bg-white text-center text-xs font-semibold text-gray-700 transition peer-checked:border-gray-900 peer-checked:bg-gray-900 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-gray-900 peer-focus-visible:ring-offset-1">
+                                                Bulanan
+                                            </div>
+                                        </label>
+                                        <label class="relative cursor-pointer">
+                                            <input type="radio" name="db_backup_frequency" value="yearly" class="sr-only peer"
+                                                onchange="toggleBackupFrequencyFields()"
+                                                {{ $backupFrequency === 'yearly' ? 'checked' : '' }}>
+                                            <div class="px-3 py-2 rounded-lg border border-gray-200 bg-white text-center text-xs font-semibold text-gray-700 transition peer-checked:border-gray-900 peer-checked:bg-gray-900 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-gray-900 peer-focus-visible:ring-offset-1">
+                                                Tahunan
+                                            </div>
+                                        </label>
+                                    </div>
+                                </fieldset>
+
+                                <div id="db_backup_month_wrapper" class="{{ $backupFrequency === 'yearly' ? '' : 'hidden' }}">
+                                    <label for="db_backup_month" class="block text-xs font-medium text-gray-700 mb-1">Bulan Eksekusi (Tahunan)</label>
+                                    <select name="db_backup_month" id="db_backup_month"
+                                        {{ $backupFrequency === 'yearly' ? '' : 'disabled' }}
+                                        class="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg bg-white text-gray-900 outline-none focus:border-gray-900 focus:ring-1 focus:ring-gray-900">
+                                        @foreach($indonesianMonths as $monthNum => $monthName)
+                                            <option value="{{ $monthNum }}" {{ $backupMonth === $monthNum ? 'selected' : '' }}>{{ $monthName }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label for="db_backup_day" id="db_backup_day_label" class="block text-xs font-medium text-gray-700 mb-1">
+                                            {{ $backupFrequency === 'yearly' ? 'Tanggal Eksekusi (1–28)' : 'Tanggal Setiap Bulan (1–28)' }}
+                                        </label>
+                                        <input type="number" name="db_backup_day" id="db_backup_day" min="1" max="28"
+                                            value="{{ old('db_backup_day', $backupConfig['day'] ?? 1) }}"
+                                            class="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg outline-none focus:border-gray-900 focus:ring-1 focus:ring-gray-900" required>
+                                    </div>
+                                    <div>
+                                        <label for="db_backup_time" class="block text-xs font-medium text-gray-700 mb-1">Jam Eksekusi (WIB)</label>
+                                        <input type="time" name="db_backup_time" id="db_backup_time"
+                                            value="{{ old('db_backup_time', $backupConfig['time'] ?? '02:00') }}"
+                                            class="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg outline-none focus:border-gray-900 focus:ring-1 focus:ring-gray-900" required>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label for="db_backup_max_files" class="block text-xs font-medium text-gray-700 mb-1">Batas Maksimal Backup Disimpan (1–100)</label>
+                                    <input type="number" name="db_backup_max_files" id="db_backup_max_files" min="1" max="100"
+                                        value="{{ old('db_backup_max_files', $backupConfig['max_files'] ?? 10) }}"
+                                        class="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg outline-none focus:border-gray-900 focus:ring-1 focus:ring-gray-900" required>
+                                    <p class="text-[11px] text-gray-500 mt-1">Backup terlama otomatis dihapus jika jumlah file melebihi batas ini.</p>
+                                </div>
+
+                                <div class="flex justify-end pt-1">
+                                    <button type="submit"
+                                        class="text-xs font-semibold bg-white border border-gray-200 text-gray-800 hover:bg-gray-50 px-4 py-2 rounded-lg transition">
+                                        Simpan Jadwal
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Card 3: Panduan Mengambil Backup dari Docker Volume -->
+                    <div class="card p-5 space-y-3 bg-white">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
+                                <i class="fa-brands fa-docker text-sm"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-bold text-gray-900">Cara Mengambil File Backup dari Docker Volume</h3>
+                                <p class="text-xs text-gray-400">Backup disimpan di named volume <span class="font-mono text-gray-600">db_backups</span> (mounted ke <span class="font-mono text-gray-600">/var/backups/postgres</span> pada service <span class="font-mono text-gray-600">app</span>).</p>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                            <div class="p-3 bg-[#fafafa] border border-gray-100 rounded-xl space-y-1.5">
+                                <div class="font-semibold text-gray-800">1. Lihat Daftar File Backup</div>
+                                <pre class="p-2 bg-gray-900 text-gray-100 rounded-lg text-[11px] font-mono overflow-x-auto">docker compose exec app ls -lh /var/backups/postgres</pre>
+                            </div>
+                            <div class="p-3 bg-[#fafafa] border border-gray-100 rounded-xl space-y-1.5">
+                                <div class="font-semibold text-gray-800">2. Salin ke Komputer Host</div>
+                                <pre class="p-2 bg-gray-900 text-gray-100 rounded-lg text-[11px] font-mono overflow-x-auto">docker compose cp app:/var/backups/postgres/. ./backups/</pre>
+                            </div>
+                            <div class="p-3 bg-[#fafafa] border border-gray-100 rounded-xl space-y-1.5">
+                                <div class="font-semibold text-gray-800">3. Atau Langsung dari Named Volume</div>
+                                <pre class="p-2 bg-gray-900 text-gray-100 rounded-lg text-[11px] font-mono overflow-x-auto">docker run --rm -v sistem-manajemen-magang_db_backups:/backups -v "$(pwd)":/out alpine cp -a /backups/. /out/</pre>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Card 4: Daftar File Backup -->
+                    @php
+                        $maxBackupFiles = $backupConfig['max_files'] ?? 10;
+                    @endphp
+                    <div class="card overflow-hidden bg-white">
+                        <div class="px-6 py-3 bg-[#fafafa] border-b border-gray-100 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                            <span>Daftar File Backup Tersedia ({{ count($backupFiles ?? []) }})</span>
+                            @if(count($backupFiles ?? []) > $maxBackupFiles)
+                            <form method="POST" action="{{ route('admin.backup.prune') }}" onsubmit="return confirm('Hapus {{ count($backupFiles) - $maxBackupFiles }} file backup lama dan sisakan {{ $maxBackupFiles }} backup terbaru?')" class="inline">
+                                @csrf
+                                <button type="submit"
+                                    class="cursor-pointer text-[11px] font-semibold normal-case tracking-normal px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 transition inline-flex items-center gap-1.5">
+                                    <i class="fa-solid fa-broom text-[11px]" aria-hidden="true"></i>
+                                    Hapus Backup Lama (> {{ $maxBackupFiles }})
+                                </button>
+                            </form>
+                            @endif
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-xs text-left text-gray-600 responsive-table">
+                                <thead class="text-[11px] text-gray-400 uppercase bg-white font-semibold border-b border-gray-100">
+                                    <tr>
+                                        <th scope="col" class="px-6 py-3">Nama File (.zip)</th>
+                                        <th scope="col" class="px-6 py-3">Ukuran</th>
+                                        <th scope="col" class="px-6 py-3 text-right">Waktu Dibuat (WIB)</th>
+                                        <th scope="col" class="px-6 py-3 text-right">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100">
+                                    @forelse ($backupFiles ?? [] as $file)
+                                    <tr class="hover:bg-gray-50/70 transition-colors">
+                                        <td data-label="Nama File" class="px-6 py-3.5 font-mono font-semibold text-gray-800">
+                                            {{ $file['name'] }}
+                                        </td>
+                                        <td data-label="Ukuran" class="px-6 py-3.5 text-gray-600">
+                                            {{ $file['size_human'] }}
+                                        </td>
+                                        <td data-label="Waktu Dibuat" class="px-6 py-3.5 text-right text-gray-500">
+                                            {{ $file['modified_at'] }}
+                                        </td>
+                                        <td data-label="Aksi" class="px-6 py-3.5 text-right actions-cell">
+                                            <form method="POST" action="{{ route('admin.backup.delete') }}" onsubmit="return confirm('Yakin ingin menghapus file backup {{ $file['name'] }}?')" class="inline">
+                                                @csrf
+                                                @method('DELETE')
+                                                <input type="hidden" name="path" value="{{ $file['path'] }}">
+                                                <button type="submit"
+                                                    class="cursor-pointer p-2 border border-rose-200 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 transition"
+                                                    title="Hapus Backup"
+                                                    aria-label="Hapus backup {{ $file['name'] }}">
+                                                    <i class="fa-solid fa-trash-can text-xs" aria-hidden="true"></i>
+                                                </button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                    @empty
+                                    <tr>
+                                        <td colspan="4" class="text-center py-8 text-gray-400">Belum ada file backup di volume Docker</td>
                                     </tr>
                                     @endforelse
                                 </tbody>
@@ -2546,7 +2806,8 @@
                 registered: 'Daftar Semua Pengguna Terdaftar',
                 semua: 'Semua Pengguna (Per Role)',
                 divisi: 'Master Divisi & Kuota Magang',
-                gedung: 'Data Gedung Kantor BPS'
+                gedung: 'Data Gedung Kantor BPS',
+                backup: 'Backup Database PostgreSQL'
             };
             const breadcrumbEl = document.getElementById('breadcrumb-active-title');
             if (breadcrumbEl && breadcrumbTitles[activeNav]) {
@@ -2563,6 +2824,22 @@
             if (activePill) {
                 activePill.classList.add('bg-white', 'text-gray-900', 'shadow-xs');
                 activePill.classList.remove('text-gray-600');
+            }
+        }
+
+        function toggleBackupFrequencyFields() {
+            const selected = document.querySelector('input[name="db_backup_frequency"]:checked');
+            const isYearly = selected && selected.value === 'yearly';
+            const monthWrapper = document.getElementById('db_backup_month_wrapper');
+            const monthSelect = document.getElementById('db_backup_month');
+            const dayLabel = document.getElementById('db_backup_day_label');
+
+            if (monthWrapper && monthSelect) {
+                monthWrapper.classList.toggle('hidden', !isYearly);
+                monthSelect.disabled = !isYearly;
+            }
+            if (dayLabel) {
+                dayLabel.textContent = isYearly ? 'Tanggal Eksekusi (1–28)' : 'Tanggal Setiap Bulan (1–28)';
             }
         }
 

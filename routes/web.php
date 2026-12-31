@@ -69,6 +69,12 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
     Route::put('/divisi/{id}', [AdminController::class, 'updateDivisi'])->name('admin.divisi.update');
     Route::delete('/divisi/{id}', [AdminController::class, 'deleteDivisi'])->name('admin.divisi.delete');
     Route::post('/pendaftaran/toggle', [AdminController::class, 'togglePendaftaran'])->name('admin.pendaftaran.toggle');
+
+    // Auto-Backup Database PostgreSQL
+    Route::post('/backup/run', [AdminController::class, 'runBackup'])->name('admin.backup.run');
+    Route::put('/backup/settings', [AdminController::class, 'updateBackupSettings'])->name('admin.backup.settings');
+    Route::delete('/backup/file', [AdminController::class, 'deleteBackup'])->name('admin.backup.delete');
+    Route::post('/backup/prune', [AdminController::class, 'pruneBackups'])->name('admin.backup.prune');
 });
 
 // Seleksi & Persetujuan Pendaftaran Magang (Dapat dilakukan oleh Admin dan Pegawai Staff Divisi)
