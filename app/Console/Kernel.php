@@ -40,7 +40,7 @@ class Kernel extends ConsoleKernel
                 $time = '02:00';
             }
 
-            foreach (['backup:clean', 'backup:run --only-db --disable-notifications'] as $command) {
+            foreach (['backup:clean', 'backup:run --only-db --disable-notifications', 'backup:prune'] as $command) {
                 $event = $schedule->command($command);
                 if ($frequency === 'yearly') {
                     $event->yearlyOn($month, $day, $time);

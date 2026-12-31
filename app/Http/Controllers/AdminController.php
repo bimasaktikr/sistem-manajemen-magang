@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Validator;
+use App\Console\Commands\PruneOldBackups;
 use App\Helpers\LogHelper;
 use App\Models\Setting;
 use Carbon\Carbon;   
@@ -73,6 +74,7 @@ class AdminController extends Controller
             'month' => max(1, min(12, (int) (Setting::where('key', 'db_backup_month')->value('value') ?? 1))),
             'day' => max(1, min(28, (int) (Setting::where('key', 'db_backup_day')->value('value') ?? 1))),
             'time' => Setting::where('key', 'db_backup_time')->value('value') ?? '02:00',
+            'max_files' => PruneOldBackups::configuredLimit(),
             'last_run_at' => Setting::where('key', 'db_backup_last_run_at')->value('value'),
             'last_status' => Setting::where('key', 'db_backup_last_status')->value('value'),
             'last_file' => Setting::where('key', 'db_backup_last_file')->value('value'),
@@ -1552,6 +1554,9 @@ class AdminController extends Controller
                 return back()->with('error', 'Backup database gagal: ' . $errorMsg);
             }
 
+            $maxFiles = PruneOldBackups::configuredLimit();
+            $pruneResult = PruneOldBackups::prune($maxFiles);
+
             Setting::updateOrCreate(['key' => 'db_backup_last_run_at'], ['value' => $now]);
             Setting::updateOrCreate(['key' => 'db_backup_last_status'], ['value' => 'success']);
             if ($latestFile) {
@@ -1561,6 +1566,9 @@ class AdminController extends Controller
             $msg = $latestFile
                 ? "Backup database berhasil dibuat ({$latestFile})."
                 : 'Backup database berhasil dibuat.';
+            if ($pruneResult['deleted'] > 0) {
+                $msg .= " {$pruneResult['deleted']} file backup lama otomatis dihapus (maksimal {$maxFiles} file).";
+            }
             LogHelper::success($request, 'Backup Database Berhasil', $msg);
 
             if ($request->ajax() || $request->wantsJson()) {
@@ -1589,6 +1597,7 @@ class AdminController extends Controller
             'db_backup_month' => ['required_if:db_backup_frequency,yearly', 'nullable', 'integer', 'min:1', 'max:12'],
             'db_backup_day' => ['required', 'integer', 'min:1', 'max:28'],
             'db_backup_time' => ['required', 'date_format:H:i'],
+            'db_backup_max_files' => ['nullable', 'integer', 'min:1', 'max:100'],
         ], [
             'db_backup_frequency.in' => 'Frekuensi backup harus bulanan atau tahunan.',
             'db_backup_month.required_if' => 'Bulan backup tahunan wajib dipilih.',
@@ -1599,6 +1608,9 @@ class AdminController extends Controller
             'db_backup_day.max' => 'Tanggal backup maksimal 28 agar valid di setiap bulan.',
             'db_backup_time.required' => 'Jam backup wajib diisi.',
             'db_backup_time.date_format' => 'Format jam backup harus HH:MM (contoh: 02:00).',
+            'db_backup_max_files.integer' => 'Batas maksimal backup harus berupa angka.',
+            'db_backup_max_files.min' => 'Batas maksimal backup minimal 1 file.',
+            'db_backup_max_files.max' => 'Batas maksimal backup maksimal 100 file.',
         ]);
 
         if ($validator->fails()) {
@@ -1615,12 +1627,16 @@ class AdminController extends Controller
         $month = (string) max(1, min(12, (int) ($request->input('db_backup_month') ?? Setting::where('key', 'db_backup_month')->value('value') ?? 1)));
         $day = (string) (int) $request->db_backup_day;
         $time = $request->db_backup_time;
+        $maxFiles = $request->filled('db_backup_max_files')
+            ? (string) max(1, min(100, (int) $request->input('db_backup_max_files')))
+            : (string) PruneOldBackups::configuredLimit();
 
         Setting::updateOrCreate(['key' => 'db_backup_enabled'], ['value' => $enabled]);
         Setting::updateOrCreate(['key' => 'db_backup_frequency'], ['value' => $frequency]);
         Setting::updateOrCreate(['key' => 'db_backup_month'], ['value' => $month]);
         Setting::updateOrCreate(['key' => 'db_backup_day'], ['value' => $day]);
         Setting::updateOrCreate(['key' => 'db_backup_time'], ['value' => $time]);
+        Setting::updateOrCreate(['key' => 'db_backup_max_files'], ['value' => $maxFiles]);
 
         $months = [
             1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
@@ -1641,5 +1657,124 @@ class AdminController extends Controller
         }
 
         return back()->with('success', "Pengaturan auto-backup berhasil disimpan ({$statusLabel}).");
+    }
+
+    public function deleteBackup(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'path' => ['required', 'string'],
+        ], [
+            'path.required' => 'Path file backup wajib diisi.',
+        ]);
+
+        if ($validator->fails()) {
+            LogHelper::invalid($request, 'Hapus File Backup (Salah Isi)', $validator->errors());
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'errors' => $validator->errors(), 'message' => $validator->errors()->first()], 422);
+            }
+
+            return back()->withErrors($validator);
+        }
+
+        $path = (string) $request->input('path');
+        if (
+            str_contains($path, '..')
+            || str_starts_with($path, '/')
+            || str_contains($path, '\\')
+            || str_contains($path, "\0")
+            || ! str_ends_with(strtolower($path), '.zip')
+        ) {
+            $msg = 'Path file backup tidak valid.';
+            LogHelper::fail($request, 'Hapus File Backup Gagal', $msg);
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $msg], 422);
+            }
+
+            return back()->with('error', $msg);
+        }
+
+        $allowedPaths = array_column($this->getBackupFiles(), 'path');
+        if (! in_array($path, $allowedPaths, true)) {
+            $msg = 'File backup tidak ditemukan.';
+            LogHelper::fail($request, 'Hapus File Backup Gagal', $msg);
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $msg], 404);
+            }
+
+            return back()->with('error', $msg);
+        }
+
+        $disk = Storage::disk('backups');
+        if (! $disk->delete($path)) {
+            $msg = 'Gagal menghapus file backup.';
+            LogHelper::fail($request, 'Hapus File Backup Gagal', $msg);
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $msg], 500);
+            }
+
+            return back()->with('error', $msg);
+        }
+
+        $fileName = basename($path);
+        if (Setting::where('key', 'db_backup_last_file')->value('value') === $fileName) {
+            $latestFile = $this->getBackupFiles()[0]['name'] ?? null;
+            if ($latestFile) {
+                Setting::updateOrCreate(['key' => 'db_backup_last_file'], ['value' => $latestFile]);
+            } else {
+                Setting::where('key', 'db_backup_last_file')->delete();
+            }
+        }
+
+        $msg = "File backup ({$fileName}) berhasil dihapus.";
+        LogHelper::success($request, 'Hapus File Backup Berhasil', $msg);
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json(['success' => true, 'message' => $msg]);
+        }
+
+        return back()->with('success', $msg);
+    }
+
+    public function pruneBackups(Request $request)
+    {
+        try {
+            $maxFiles = PruneOldBackups::configuredLimit();
+            $result = PruneOldBackups::prune($maxFiles);
+
+            if ($result['deleted'] === 0) {
+                $msg = "Jumlah backup ({$result['remaining']}) tidak melebihi batas {$maxFiles} file. Tidak ada file yang dihapus.";
+                if ($request->ajax() || $request->wantsJson()) {
+                    return response()->json([
+                        'success' => true,
+                        'deleted' => 0,
+                        'remaining' => $result['remaining'],
+                        'message' => $msg,
+                    ]);
+                }
+
+                return back()->with('success', $msg);
+            }
+
+            $msg = "Berhasil menghapus {$result['deleted']} file backup lama (menyisakan {$result['remaining']} file terbaru).";
+            LogHelper::success($request, 'Hapus Backup Lama Berhasil', $msg);
+
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success' => true,
+                    'deleted' => $result['deleted'],
+                    'remaining' => $result['remaining'],
+                    'message' => $msg,
+                ]);
+            }
+
+            return back()->with('success', $msg);
+        } catch (\Throwable $e) {
+            LogHelper::fail($request, 'Hapus Backup Lama Error', $e->getMessage());
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => 'Gagal menghapus backup lama: ' . $e->getMessage()], 500);
+            }
+
+            return back()->with('error', 'Gagal menghapus backup lama: ' . $e->getMessage());
+        }
     }
 }

@@ -1498,6 +1498,14 @@
                                     </div>
                                 </div>
 
+                                <div>
+                                    <label for="db_backup_max_files" class="block text-xs font-medium text-gray-700 mb-1">Batas Maksimal Backup Disimpan (1–100)</label>
+                                    <input type="number" name="db_backup_max_files" id="db_backup_max_files" min="1" max="100"
+                                        value="{{ old('db_backup_max_files', $backupConfig['max_files'] ?? 10) }}"
+                                        class="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg outline-none focus:border-gray-900 focus:ring-1 focus:ring-gray-900" required>
+                                    <p class="text-[11px] text-gray-500 mt-1">Backup terlama otomatis dihapus jika jumlah file melebihi batas ini.</p>
+                                </div>
+
                                 <div class="flex justify-end pt-1">
                                     <button type="submit"
                                         class="text-xs font-semibold bg-white border border-gray-200 text-gray-800 hover:bg-gray-50 px-4 py-2 rounded-lg transition">
@@ -1537,9 +1545,22 @@
                     </div>
 
                     <!-- Card 4: Daftar File Backup -->
+                    @php
+                        $maxBackupFiles = $backupConfig['max_files'] ?? 10;
+                    @endphp
                     <div class="card overflow-hidden bg-white">
-                        <div class="px-6 py-3 bg-[#fafafa] border-b border-gray-100 flex items-center justify-between text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                        <div class="px-6 py-3 bg-[#fafafa] border-b border-gray-100 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-gray-700 uppercase tracking-wider">
                             <span>Daftar File Backup Tersedia ({{ count($backupFiles ?? []) }})</span>
+                            @if(count($backupFiles ?? []) > $maxBackupFiles)
+                            <form method="POST" action="{{ route('admin.backup.prune') }}" onsubmit="return confirm('Hapus {{ count($backupFiles) - $maxBackupFiles }} file backup lama dan sisakan {{ $maxBackupFiles }} backup terbaru?')" class="inline">
+                                @csrf
+                                <button type="submit"
+                                    class="cursor-pointer text-[11px] font-semibold normal-case tracking-normal px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 transition inline-flex items-center gap-1.5">
+                                    <i class="fa-solid fa-broom text-[11px]" aria-hidden="true"></i>
+                                    Hapus Backup Lama (> {{ $maxBackupFiles }})
+                                </button>
+                            </form>
+                            @endif
                         </div>
                         <div class="overflow-x-auto">
                             <table class="w-full text-xs text-left text-gray-600 responsive-table">
@@ -1548,6 +1569,7 @@
                                         <th scope="col" class="px-6 py-3">Nama File (.zip)</th>
                                         <th scope="col" class="px-6 py-3">Ukuran</th>
                                         <th scope="col" class="px-6 py-3 text-right">Waktu Dibuat (WIB)</th>
+                                        <th scope="col" class="px-6 py-3 text-right">Aksi</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-gray-100">
@@ -1562,10 +1584,23 @@
                                         <td data-label="Waktu Dibuat" class="px-6 py-3.5 text-right text-gray-500">
                                             {{ $file['modified_at'] }}
                                         </td>
+                                        <td data-label="Aksi" class="px-6 py-3.5 text-right actions-cell">
+                                            <form method="POST" action="{{ route('admin.backup.delete') }}" onsubmit="return confirm('Yakin ingin menghapus file backup {{ $file['name'] }}?')" class="inline">
+                                                @csrf
+                                                @method('DELETE')
+                                                <input type="hidden" name="path" value="{{ $file['path'] }}">
+                                                <button type="submit"
+                                                    class="cursor-pointer p-2 border border-rose-200 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 transition"
+                                                    title="Hapus Backup"
+                                                    aria-label="Hapus backup {{ $file['name'] }}">
+                                                    <i class="fa-solid fa-trash-can text-xs" aria-hidden="true"></i>
+                                                </button>
+                                            </form>
+                                        </td>
                                     </tr>
                                     @empty
                                     <tr>
-                                        <td colspan="3" class="text-center py-8 text-gray-400">Belum ada file backup di volume Docker</td>
+                                        <td colspan="4" class="text-center py-8 text-gray-400">Belum ada file backup di volume Docker</td>
                                     </tr>
                                     @endforelse
                                 </tbody>
